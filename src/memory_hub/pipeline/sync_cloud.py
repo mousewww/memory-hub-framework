@@ -52,5 +52,16 @@ def main():
         if woke:
             from memory_hub.managers import hub_wake
             hub_wake.on_ingest(reason='sync')
+        try:
+            from memory_hub.pipeline import cc_sync
+            cc_stats = cc_sync.run(db=db)
+            print(json.dumps({'source': 'claude-code', **cc_stats}))
+            if cc_stats.get('new_rows'):
+                woke = True
+        except Exception as e:
+            from memory_hub.core import hub_errors
+            hub_errors.warn('sync.claude_code', e)
+            print(json.dumps({'source': 'claude-code', 'error': type(e).__name__}))
+            failures.append('claude-code')
         if failures:raise SystemExit(1)
 if __name__=='__main__':main()

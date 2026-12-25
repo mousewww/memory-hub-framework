@@ -25,6 +25,11 @@ First open-source-ready release of the framework (no user content or credentials
 
 ## [Unreleased]
 
+### Changed (governance pass, phase 3)
+- Split `llm/hub_llm.py` (1079 → 399 lines) into `llm_prompts`, `llm_transcript`, `llm_checkpoint`, `llm_distill`, with `hub_llm` kept as the engine + facade so existing imports and monkeypatch points stay intact.
+- Split `events/event_build.py` (882 → 26 lines) into `event_store` and `event_search` behind a thin facade; extracted `server/tools_catalog.py` from `mcp_server.py` (910 → 502 lines).
+- All 70 source modules are now ≤600 lines; CI enforces the file-size guard and facade compatibility is covered by regression tests.
+
 ### Changed (governance pass, phase 2)
 - Wrapped all remaining source lines to ≤160 chars (43 → 0), including TOOLS descriptions and dense legacy dicts, with tool catalog values verified unchanged.
 - Documented the style contract (line length, error handling, type annotations for new/modified functions) in `CONTRIBUTING.md`; CI now enforces the line-length guard.

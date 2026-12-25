@@ -32,9 +32,9 @@ python -m unittest discover -s tests -v
 | 架构底与模块边界 | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | Linux 部署（systemd） | [docs/DEPLOY_LINUX.md](docs/DEPLOY_LINUX.md) |
 | Windows 部署（任务计划） | [deploy/windows/README.md](deploy/windows/README.md) |
-| 业务功能架构图 | [docs/business-architecture.svg](docs/business-architecture.svg) · [HTML](docs/business-architecture.html) · [Mermaid](docs/business-architecture.mmd) |
-| 运行时流程图 | [docs/runtime-flow.svg](docs/runtime-flow.svg) · [HTML](docs/runtime-flow.html) · [Mermaid](docs/runtime-flow.mmd) |
-| 代码模块架构图 | [docs/architecture.svg](docs/architecture.svg) · [HTML](docs/architecture.html) · [Mermaid](docs/architecture.mmd) |
+| 业务功能架构图 | [docs/business-architecture.mmd](docs/business-architecture.mmd) |
+| 运行时流程图 | [docs/runtime-flow.mmd](docs/runtime-flow.mmd) |
+| 代码模块架构图 | [docs/architecture.mmd](docs/architecture.mmd) |
 | 配置模板 / 本地模型 / MCP 示例 | [.env.example](.env.example) · [examples/](examples/) |
 | 贡献、安全与变更记录 | [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md) · [CHANGELOG.md](CHANGELOG.md) |
 

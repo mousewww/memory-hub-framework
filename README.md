@@ -39,9 +39,9 @@ Install as a command: `pip install --no-deps -e .` → `memory-hub --help`.
 |---|---|
 | Features & configuration (model backends, managers, growth, coordination, finance bridge, MCP) | [docs/FEATURES.md](docs/FEATURES.md) |
 | Architecture & module boundaries | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| Business architecture diagram | [SVG](docs/business-architecture.svg) · [HTML](docs/business-architecture.html) · [Mermaid](docs/business-architecture.mmd) |
-| Runtime flow diagram | [SVG](docs/runtime-flow.svg) · [HTML](docs/runtime-flow.html) · [Mermaid](docs/runtime-flow.mmd) |
-| Code architecture diagram | [SVG](docs/architecture.svg) · [HTML](docs/architecture.html) · [Mermaid](docs/architecture.mmd) |
+| Business architecture diagram | [Mermaid](docs/business-architecture.mmd) |
+| Runtime flow diagram | [Mermaid](docs/runtime-flow.mmd) |
+| Code architecture diagram | [Mermaid](docs/architecture.mmd) |
 | Deployment on Linux (systemd) | [docs/DEPLOY_LINUX.md](docs/DEPLOY_LINUX.md) |
 | Deployment on Windows (Task Scheduler) | [deploy/windows/README.md](deploy/windows/README.md) |
 | Config template / local LLM / MCP examples | [.env.example](.env.example) · [examples/](examples/) |

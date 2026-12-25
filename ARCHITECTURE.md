@@ -4,9 +4,79 @@
 
 ## 架构图
 
-![Memory Hub Framework 架构图](docs/architecture.svg)
+`mermaid
+flowchart TB
+    Clients["接入端：opencode / 其他 Agent / mh.py CLI / 源快照"]
 
-> 可缩放矢量版：[docs/architecture.svg](docs/architecture.svg) · 网页版：[docs/architecture.html](docs/architecture.html) · GitHub Mermaid 源码：[docs/architecture.mmd](docs/architecture.mmd)
+    subgraph Entry["入口 / 接口层"]
+        Server["cloud_server.py<br/>HTTP · /health · /mcp · Bearer"]
+        MCP["mcp_server.py<br/>14 个 MCP 工具 · JSON-RPC"]
+        Query["hub_query.py / stdio"]
+    end
+
+    subgraph Retrieval["检索与问答"]
+        Recall["hub_recall · fast_read<br/>FTS5 + trigram/LIKE + 层间融合"]
+        EventSearch["event_build.search<br/>反馈加权 · event_ts 过滤"]
+        Assist["hub_feedback · hub_aliases · hub_state_context<br/>memory_tree · embed_index 可选"]
+    end
+
+    subgraph Extract["抽取与蒸馏"]
+        LLM["hub_llm.py<br/>opencode run --agent distill<br/>限额回退 + 冷却重探"]
+        EventBuild["event_build.build<br/>逐字引文 / user-only / 时间校验"]
+        Tree["memory_tree · pipeline<br/>分段断点 · L0/L1 合成 · 状态维护"]
+    end
+
+    subgraph Ingest["摄取与同步"]
+        Sync["sync_cloud.py<br/>增量游标 · 文件锁"]
+        Sources["hub_sources.py<br/>多源适配白名单"]
+        IngestCore["hub_ingest · hub_noise<br/>content_hash · 冲突留痕 · 噪声标记"]
+    end
+
+    subgraph Base["领域底座"]
+        Core["hub_core.py<br/>SCHEMA · 版本 · L0 历史 · 时间工具"]
+        DB[("SQLite WAL · data/hot-memory.db<br/>L3 原文 · L2 摘要 · L1 主题 · L0 画像<br/>事件索引 · 时序状态 · 金字塔 · 审计")]
+    end
+
+    Config["可移植性边界：src/hub_config.py<br/>.env / 环境变量 · 路径 · 模型 · 锁 · 调度 · 时区 · 词表"]
+    Ops["调度与运维<br/>systemd timer / Windows 任务计划<br/>auto · backup · health · audit · QC"]
+
+    subgraph Deploy["双端部署拓扑"]
+        Cloud["云服务器 Linux<br/>24×7 权威 MCP 服务"]
+        Local["本机 Windows<br/>离线重算 / 开发迭代"]
+        Cloud <-->|"备份 / 快照同步"| Local
+    end
+
+    Clients --> Server --> MCP --> Recall
+    MCP --> Query
+    Recall --> EventSearch
+    Recall --> Assist
+    MCP --> LLM
+    MCP --> Sync
+    LLM --> EventBuild --> DB
+    LLM --> Tree --> DB
+    Sync --> Sources --> IngestCore --> Core --> DB
+    DB -.-> Recall
+    DB -.-> EventSearch
+    Config -.-> Entry
+    Config -.-> Retrieval
+    Config -.-> Extract
+    Config -.-> Ingest
+    Config -.-> Base
+    Ops -.-> Extract
+    Ops -.-> Ingest
+    Ops -.-> Base
+    Cloud -.-> Server
+    Local -.-> Server
+
+    classDef cfg fill:#fff8ec,stroke:#efd3a3,color:#8a5300;
+    classDef ops fill:#f2f8f4,stroke:#c4dfcd,color:#1c623d;
+    classDef db fill:#eef2f7,stroke:#c7d2e0,color:#2b4263;
+    class Config cfg;
+    class Ops ops;
+    class DB,Core db;
+`
+
+> 图源（单一维护点）：[docs/architecture.mmd](docs/architecture.mmd) · 其余两张：[docs/business-architecture.mmd](docs/business-architecture.mmd) · [docs/runtime-flow.mmd](docs/runtime-flow.mmd)
 
 ## 1. 设计边界
 

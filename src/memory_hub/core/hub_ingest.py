@@ -9,7 +9,8 @@ DB=hub_config.DB_PATH
 ALLOWED=set(hub_config.ALLOWED_SOURCES)
 SCHEMA="""
 CREATE TABLE IF NOT EXISTS hub_receipts(batch TEXT PRIMARY KEY,parent TEXT,arrived REAL,stats TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS hub_versions(cid TEXT,mid TEXT,rev TEXT,role TEXT,body TEXT,source_time REAL,batch TEXT,seen_at REAL,review TEXT,PRIMARY KEY(cid,mid,rev));
+CREATE TABLE IF NOT EXISTS hub_versions(cid TEXT,mid TEXT,rev TEXT,role TEXT,body TEXT,
+source_time REAL,batch TEXT,seen_at REAL,review TEXT,PRIMARY KEY(cid,mid,rev));
 CREATE TABLE IF NOT EXISTS hub_digest_log(cid TEXT,old_hash TEXT,saved REAL,payload TEXT,PRIMARY KEY(cid,old_hash));
 CREATE TABLE IF NOT EXISTS hub_note_log(layer TEXT,note TEXT,saved REAL,payload TEXT,PRIMARY KEY(layer,note,saved));
 CREATE TABLE IF NOT EXISTS hub_sources(source TEXT PRIMARY KEY,ingested REAL,last_batch TEXT,observed_rows INTEGER,source_latest REAL);
@@ -86,7 +87,9 @@ def merge(db,cid_source,ext,title,created,updated,msgs,batch,stats):
     changed=False
     hints={}
     for mid,seq,role,stamp,body in msgs:
-        if not isinstance(mid,str) or mid in used or role not in ('user','assistant') or not isinstance(body,str) or not body.strip() or len(body)>8000000:raise ValueError('message')
+        if (not isinstance(mid,str) or mid in used or role not in ('user','assistant')
+                or not isinstance(body,str) or not body.strip() or len(body)>8000000):
+            raise ValueError('message')
         valid_id(mid)
         used.add(mid)
         stamp=ts(stamp)
@@ -95,7 +98,10 @@ def merge(db,cid_source,ext,title,created,updated,msgs,batch,stats):
         prev=existing.get(mid)
         if prev is None:
             flag, nkind = classify_noise(role, body)
-            db.execute('insert into messages(conversation_id,external_id,seq,role,created_at,body,is_noise,noise_kind) values(?,?,?,?,?,?,?,?)',(cid,mid,seq,role,stamp,body,flag,nkind))
+            db.execute(
+                'insert into messages(conversation_id,external_id,seq,role,created_at,'
+                'body,is_noise,noise_kind) values(?,?,?,?,?,?,?,?)',
+                (cid,mid,seq,role,stamp,body,flag,nkind))
             stats['new_rows']+=1;changed=True
         elif prev['role']!=role or prev['body']!=body:
             # Never silently pick the longer revision. Keep the confirmed text searchable.

@@ -20,7 +20,9 @@ def run(db,path,kind):
             query="SELECT id,role,timestamp,content FROM messages WHERE session_id=? AND role IN ('user','assistant') ORDER BY id"
         elif kind=='chatgpt':
             conv="select 'chatgpt',id,id,title,null,updated_at from conversations"
-            query="select message_id,role,sent_at,body from messages where conversation_id=? and role in ('user','assistant') order by coalesce(sent_at,0),rowid"
+            query=("select message_id,role,sent_at,body from messages "
+                   "where conversation_id=? and role in ('user','assistant') "
+                   "order by coalesce(sent_at,0),rowid")
         else:
             conv="select source,id,external_id,title,created_at,updated_at from conversation"
             query="""select external_id,lower(role),created_at,text from message where conversation_id=? and lower(role) in ('user','assistant')

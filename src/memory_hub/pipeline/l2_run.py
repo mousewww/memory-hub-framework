@@ -98,7 +98,9 @@ def main():
             print("[v21-l2] PAUSE: 3 batches produced no success; check failures/model availability", file=sys.stderr, flush=True)
             return 3
         time.sleep(a.sleep)
-    print(json.dumps({"done_processed": processed_total, "failed": failed_total, "batches": batches, "stale_left": db.execute("select count(*) from l2_digests where distill_mode='stale'").fetchone()[0]}), flush=True)
+    stale_left = db.execute("select count(*) from l2_digests where distill_mode='stale'").fetchone()[0]
+    print(json.dumps({"done_processed": processed_total, "failed": failed_total,
+                      "batches": batches, "stale_left": stale_left,}), flush=True)
     return 0
 
 

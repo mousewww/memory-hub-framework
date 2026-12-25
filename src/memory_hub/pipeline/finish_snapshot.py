@@ -51,7 +51,10 @@ def main():
     stale = q("select count(*) from l2_digests where distill_mode='stale'")
     non_manual = q("select count(*) from l2_digests where coalesce(model,'')<>'manual'")
     fresh_llm = q(f"select count(*) from l2_digests where distill_mode='llm' and {hub_config.model_family_sql()}")
-    len_stats = db.execute(f"select min(length(summary)), avg(length(summary)), max(length(summary)) from l2_digests where distill_mode='llm' and {hub_config.model_family_sql()}").fetchone()
+    len_stats = db.execute(
+        f"select min(length(summary)), avg(length(summary)), max(length(summary)) "
+        f"from l2_digests where distill_mode='llm' and {hub_config.model_family_sql()}"
+    ).fetchone()
     ckpt = q("select count(*) from sqlite_master where type='table' and name='l2_segment_checkpoints'")
     ckpt_rows = q("select count(*) from l2_segment_checkpoints") if ckpt else 0
     snap = {

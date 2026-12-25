@@ -25,6 +25,10 @@ First open-source-ready release of the framework (no user content or credentials
 
 ## [Unreleased]
 
+### Changed (governance pass, phase 2)
+- Wrapped all remaining source lines to ≤160 chars (43 → 0), including TOOLS descriptions and dense legacy dicts, with tool catalog values verified unchanged.
+- Documented the style contract (line length, error handling, type annotations for new/modified functions) in `CONTRIBUTING.md`; CI now enforces the line-length guard.
+
 ### Changed (governance pass, phase 0+1)
 - Removed redundant `sys.path.insert` bootstraps and expanded multi-statement lines.
 - Replaced 39 silent `except Exception: pass` handlers with tagged stderr warnings (`hub_errors.warn`) or durable `alerts.log` alerts plus explicit failure (`hub_errors.alert`), including confirmation writeback, critic apply, growth digest, and schema bootstrap.

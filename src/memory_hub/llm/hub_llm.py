@@ -57,8 +57,12 @@ def build_rule_digest(db: sqlite3.Connection) -> int:
                  title = excluded.title,
                  summary = CASE WHEN l2_digests.distill_mode = 'llm' THEN l2_digests.summary ELSE excluded.summary END,
                  entities = CASE WHEN l2_digests.distill_mode = 'llm' THEN l2_digests.entities ELSE excluded.entities END,
-                 updated_at = CASE WHEN l2_digests.distill_mode = 'llm' AND l2_digests.source_hash <> excluded.source_hash THEN l2_digests.updated_at ELSE excluded.updated_at END,
-                 source_hash = CASE WHEN l2_digests.distill_mode = 'llm' AND l2_digests.source_hash <> excluded.source_hash THEN l2_digests.source_hash ELSE excluded.source_hash END,
+                 updated_at = CASE WHEN l2_digests.distill_mode = 'llm'
+                     AND l2_digests.source_hash <> excluded.source_hash
+                     THEN l2_digests.updated_at ELSE excluded.updated_at END,
+                 source_hash = CASE WHEN l2_digests.distill_mode = 'llm'
+                     AND l2_digests.source_hash <> excluded.source_hash
+                     THEN l2_digests.source_hash ELSE excluded.source_hash END,
                  distill_mode = CASE WHEN l2_digests.distill_mode = 'llm' THEN 'llm' ELSE 'rule' END""",
             (c["id"], c["source"], c["title"], summary, ", ".join(entities), c["source"], c["updated_at"], c["content_hash"]),
         )

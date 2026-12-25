@@ -38,7 +38,8 @@ def select_hits(db,args,q,n,offset):
                 cond.append("instr(m.body,?)>0");params.append(q)
     if not cond:raise ValueError('supply a query or filter')
     # Fetch large text only for the bounded, ordered result set.
-    sql="SELECT m.id FROM messages m JOIN conversations c ON c.id=m.conversation_id WHERE "+' AND '.join(cond)+" ORDER BY m.created_at DESC,m.id DESC LIMIT ? OFFSET ?"
+    sql=("SELECT m.id FROM messages m JOIN conversations c ON c.id=m.conversation_id WHERE "
+         +' AND '.join(cond)+" ORDER BY m.created_at DESC,m.id DESC LIMIT ? OFFSET ?")
     return [r[0] for r in db.execute(sql,(*params,n,offset))]
 def search_exact(db,args):
     q=str(args.get('query') or '').strip()
@@ -80,7 +81,11 @@ def read_original(db,args):
     from messages where id=?""",(start+1,n,row)).fetchone()
     if r is None:raise ValueError('unknown row')
     end=start+len(r['part'])
-    return {'row_id':row,'conversation_id':r['conversation_id'],'seq':r['seq'],'role':r['role'],'date':fmt(r['created_at']),'char_offset':start,'next_offset':end if end<r['size'] else None,'total_chars':r['size'],'text':r['part']}
+    return {
+        'row_id':row,'conversation_id':r['conversation_id'],'seq':r['seq'],'role':r['role'],
+        'date':fmt(r['created_at']),'char_offset':start,
+        'next_offset':end if end<r['size'] else None,'total_chars':r['size'],'text':r['part'],
+    }
 def drilldown_conversation(db,conversation_id,around_seq=None,window=2,max_chars=2500,include_noise=False):
     budget=cap(max_chars,1,16000)
     c=db.execute('select title,source,msg_count from conversations where id=?',(conversation_id,)).fetchone()
@@ -93,7 +98,9 @@ def drilldown_conversation(db,conversation_id,around_seq=None,window=2,max_chars
     if not include_noise:
         cols={r[1] for r in db.execute('pragma table_info(messages)')}
         if 'is_noise' in cols:tail+=' and coalesce(is_noise,0)=0'
-    rows=db.execute('select id,seq,role,created_at,substr(body,1,?) body from messages where conversation_id=? '+tail+' order by seq,id limit 17',[budget+1,*params]).fetchall()
+    rows=db.execute(
+        'select id,seq,role,created_at,substr(body,1,?) body from messages '
+        'where conversation_id=? '+tail+' order by seq,id limit 17',[budget+1,*params]).fetchall()
     head=preview(f"# {c['source']} · {c['title']} ({c['msg_count']})",min(110,budget//6))
     if not rows:return (head+'\nNo raw messages in requested range.')[:budget]
     focus=next((i for i,r in enumerate(rows) if r['seq']==around_seq),0)

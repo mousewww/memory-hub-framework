@@ -248,7 +248,9 @@ def recompute_groups(db, now):
             "SELECT summary, key_facts, child_count, char_count, time_start, time_end FROM memory_nodes WHERE id=?",
             (cl["id"],),
         ).fetchone()
-        if (old["summary"], old["key_facts"], old["child_count"], old["char_count"], old["time_start"], old["time_end"]) != (summary, facts, len(children), chars, start, end):
+        sig = (old["summary"], old["key_facts"], old["child_count"],
+               old["char_count"], old["time_start"], old["time_end"])
+        if sig != (summary, facts, len(children), chars, start, end):
             db.execute(
                 """UPDATE memory_nodes SET summary=?, key_facts=?, child_count=?, char_count=?,
                        time_start=?, time_end=?, version=version+1, generated_at=?, updated_at=? WHERE id=?""",
@@ -280,7 +282,9 @@ def recompute_groups(db, now):
             "SELECT summary, key_facts, child_count, char_count, time_start, time_end FROM memory_nodes WHERE id=?",
             (dom["id"],),
         ).fetchone()
-        if (old["summary"], old["key_facts"], old["child_count"], old["char_count"], old["time_start"], old["time_end"]) != (summary, facts, len(children), chars, start, end):
+        sig = (old["summary"], old["key_facts"], old["child_count"],
+               old["char_count"], old["time_start"], old["time_end"])
+        if sig != (summary, facts, len(children), chars, start, end):
             db.execute(
                 """UPDATE memory_nodes SET summary=?, key_facts=?, child_count=?, char_count=?,
                        time_start=?, time_end=?, version=version+1, generated_at=?, updated_at=? WHERE id=?""",

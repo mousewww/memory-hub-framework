@@ -138,7 +138,9 @@ def daily_checks(db):
         db.commit()
     if state_maint.get_marker(db, "last_mcp_report") != today:
         try:
-            p = subprocess.run([PY, "-m", "memory_hub.pipeline.mcp_report"], cwd=str(hub_config.BASE_DIR), env=hub_config.subprocess_env(), capture_output=True, text=True, timeout=60)
+            p = subprocess.run([PY, "-m", "memory_hub.pipeline.mcp_report"],
+                               cwd=str(hub_config.BASE_DIR), env=hub_config.subprocess_env(),
+                               capture_output=True, text=True, timeout=60)
             out["mcp_report_rc"] = p.returncode
             if p.returncode != 0:
                 alert(f"v21 auto-ops mcp report rc={p.returncode}")
@@ -150,7 +152,9 @@ def daily_checks(db):
     week = time.strftime("%G-W%V")
     if state_maint.get_marker(db, "last_l2_qc_week") != week:
         try:
-            p = subprocess.run([PY, "-m", "memory_hub.pipeline.l2_qc_auto"], cwd=str(hub_config.BASE_DIR), env=hub_config.subprocess_env(), capture_output=True, text=True, timeout=180)
+            p = subprocess.run([PY, "-m", "memory_hub.pipeline.l2_qc_auto"],
+                               cwd=str(hub_config.BASE_DIR), env=hub_config.subprocess_env(),
+                               capture_output=True, text=True, timeout=180)
             out["l2_qc_rc"] = p.returncode
             try:
                 q = json.loads((p.stdout or "").strip().splitlines()[-1])
@@ -273,12 +277,16 @@ def main():
         audit_tail = ""
         if did_work:
             try:
-                p = subprocess.run([PY, "-m", "memory_hub.core.embed_index"], cwd=str(hub_config.BASE_DIR), env=hub_config.subprocess_env(), capture_output=True, text=True, timeout=300)
+                p = subprocess.run([PY, "-m", "memory_hub.core.embed_index"],
+                                   cwd=str(hub_config.BASE_DIR), env=hub_config.subprocess_env(),
+                                   capture_output=True, text=True, timeout=300)
                 embed_rc = p.returncode
             except subprocess.TimeoutExpired:
                 embed_rc = 124
             try:
-                p = subprocess.run([PY, "-m", "memory_hub.pipeline.audit"], cwd=str(hub_config.BASE_DIR), env=hub_config.subprocess_env(), capture_output=True, text=True, timeout=120)
+                p = subprocess.run([PY, "-m", "memory_hub.pipeline.audit"],
+                                   cwd=str(hub_config.BASE_DIR), env=hub_config.subprocess_env(),
+                                   capture_output=True, text=True, timeout=120)
                 audit_tail = (p.stdout or "")[-400:]
             except subprocess.TimeoutExpired:
                 audit_tail = "audit timeout"

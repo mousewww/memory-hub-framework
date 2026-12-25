@@ -20,7 +20,10 @@ def l2_backlog(db):
 def l2_counts(db):
     q = lambda s: db.execute(s).fetchone()[0]
     stale = q("select count(*) from l2_digests where distill_mode='stale'")
-    blocked = q("select count(*) from l2_digests d where d.distill_mode='stale' and d.conversation_id in (select cid from l2_distill_attempts where attempts>=3)")
+    blocked = q(
+        "select count(*) from l2_digests d where d.distill_mode='stale' "
+        "and d.conversation_id in (select cid from l2_distill_attempts where attempts>=3)"
+    )
     pending = q(f"select count(*) from l2_digests where coalesce(model,'')<>'manual' and not (distill_mode='llm' and {hub_config.model_family_sql()})")
     outdated = q("select count(*) from l2_digests d join conversations c on c.id=d.conversation_id "
                  "where coalesce(d.model,'')<>'manual' and d.source_hash<>c.content_hash")

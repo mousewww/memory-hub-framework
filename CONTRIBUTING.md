@@ -21,7 +21,7 @@ No database, credentials or personal memory content should ever be committed.
 - `src/memory_hub/` — Python package (config, schema, engine, MCP, CLI, pipeline, adapters)
 - `tests/` — offline unit/regression tests using throw-away SQLite databases
 - `docs/` — architecture, business and runtime diagrams (Mermaid)
-- `deploy/` — systemd, Windows Task Scheduler and cloud cutover templates
+- `deploy/` — systemd units, Windows Task Scheduler and optional CLI agent templates
 - `examples/` — client configuration snippets
 
 ## Guidelines
@@ -32,6 +32,7 @@ No database, credentials or personal memory content should ever be committed.
 4. **Add tests with each change**; keep them offline and deterministic (mock HTTP/subprocess, temp SQLite).
 5. **No personal content in code, prompts, fixtures or examples** — use synthetic samples only.
 6. Keep commits focused; describe why, not just what.
+7. **Style contract**: lines ≤160 chars, no `except Exception: pass` outside `core/hub_errors.py` (use `hub_errors.warn` for best-effort paths and `hub_errors.alert` + propagate for critical ones), and type annotations on new or modified functions (Python 3.10+ union syntax). Legacy modules are being converged incrementally; do not reformat unrelated code in a change.
 
 ## Before opening a PR
 

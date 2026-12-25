@@ -5,7 +5,16 @@ from memory_hub import hub_config
 from pathlib import Path
 BASE=hub_config.SRC_DIR
 INBOX=hub_config.INBOX_DIR
-NAMES={'chat-history.sqlite3':{'conversations':{'id','title','updated_at'},'messages':{'conversation_id','message_id','role','sent_at','body'}},'omnihist.db':{'conversation':{'id','source','external_id','title','created_at','updated_at'},'message':{'conversation_id','external_id','seq','role','kind','created_at','text'}}}
+NAMES={
+    "chat-history.sqlite3": {
+        "conversations": {'updated_at', 'id', 'title'},
+        "messages": {'body', 'role', 'message_id', 'conversation_id', 'sent_at'},
+    },
+    "omnihist.db": {
+        "conversation": {'id', 'created_at', 'external_id', 'source', 'updated_at', 'title'},
+        "message": {'role', 'kind', 'conversation_id', 'created_at', 'text', 'external_id', 'seq'},
+    },
+}
 MAX=512*1024*1024
 def main():
     if os.environ.get('SSH_ORIGINAL_COMMAND','') not in ('','memory-hub-upload'):
@@ -33,7 +42,9 @@ def main():
                 if c.execute('PRAGMA quick_check').fetchone()[0]!='ok':raise ValueError('Invalid DB: '+name)
                 for table,cols in schema.items():
                     typ=c.execute('SELECT type FROM sqlite_master WHERE name=?',(table,)).fetchone()
-                    if not typ or typ[0]!='table' or not cols.issubset({r[1] for r in c.execute('PRAGMA table_info('+table+')')}):raise ValueError('Unexpected schema: '+name)
+                    existing = {r[1] for r in c.execute('PRAGMA table_info('+table+')')}
+                    if not typ or typ[0]!='table' or not cols.issubset(existing):
+                        raise ValueError('Unexpected schema: '+name)
         with hub_config.file_lock(hub_config.LOCK_PATH):
             # Do not replace a good snapshot with an empty placeholder.
             nonempty=[]
@@ -47,7 +58,12 @@ def main():
                 os.chmod(t/name,0o600)
                 os.replace(t/name,INBOX/name)
             if len(nonempty)<2:print(json.dumps({"skipped_empty":sorted(set(NAMES)-set(nonempty))}))
-            subprocess.run(hub_config.module_cmd('memory_hub.pipeline.sync_cloud'),cwd=str(hub_config.BASE_DIR),env=hub_config.subprocess_env(),check=True,timeout=240)
-        print(json.dumps({'ok':True,'archive_bytes':total,'sha256':hashlib.file_digest(archive.open('rb'),'sha256').hexdigest() if hasattr(hashlib,'file_digest') else hashlib.sha256(archive.read_bytes()).hexdigest()}))
+            subprocess.run(hub_config.module_cmd('memory_hub.pipeline.sync_cloud'),
+                           cwd=str(hub_config.BASE_DIR), env=hub_config.subprocess_env(),
+                           check=True, timeout=240)
+        digest = (hashlib.file_digest(archive.open('rb'), 'sha256').hexdigest()
+                  if hasattr(hashlib, 'file_digest')
+                  else hashlib.sha256(archive.read_bytes()).hexdigest())
+        print(json.dumps({'ok': True, 'archive_bytes': total, 'sha256': digest}))
 if __name__=='__main__':
     main()

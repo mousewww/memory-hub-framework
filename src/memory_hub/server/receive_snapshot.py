@@ -27,12 +27,18 @@ def relay(raw):
             if params.get('name')=='memory_save':
                 a=params.get('arguments') or {}
                 if a.get('key') or str(a.get('layer','L1')).upper() not in ('L1','L2'):
-                    print(json.dumps({'jsonrpc':'2.0','id':req.get('id'),'error':{'code':-32602,'message':'Only new L1/L2 notes can be submitted from this client'}}),flush=True)
+                    print(json.dumps({
+                        'jsonrpc':'2.0','id':req.get('id'),
+                        'error':{'code':-32602,'message':'Only new L1/L2 notes can be submitted from this client'}
+                    }),flush=True)
                     continue
         host = '127.0.0.1' if hub_config.HOST in ('0.0.0.0', '::') else hub_config.HOST
         cn=http.client.HTTPConnection(host,hub_config.PORT,timeout=20)
         try:
-            cn.request('POST','/mcp',body=json.dumps(req,ensure_ascii=False).encode(),headers={'Content-Type':'application/json','Authorization':'Bearer '+item['token']})
+            cn.request('POST','/mcp',
+                       body=json.dumps(req,ensure_ascii=False).encode(),
+                       headers={'Content-Type':'application/json',
+                                'Authorization':'Bearer '+item['token']})
             r=cn.getresponse()
             if r.status!=200:raise ValueError('authorization or relay')
             data=json.loads(r.read(4194304))

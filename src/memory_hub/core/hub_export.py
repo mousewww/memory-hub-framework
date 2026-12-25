@@ -33,8 +33,13 @@ def export_hot_db(db: sqlite3.Connection, hot_path: Path = DEFAULT_HOT_DB, max_r
         # Copy all conversations metadata + L2 digests
         for r in db.execute("SELECT id, source, external_id, title, url, created_at, updated_at, msg_count, char_count, content_hash FROM conversations"):
             hot.execute("INSERT INTO conversations VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", tuple(r))
-        for r in db.execute("SELECT conversation_id, source, title, summary, decisions, entities, tags, updated_at, source_hash, distill_mode, model, quotes FROM l2_digests"):
-            hot.execute("INSERT INTO l2_digests(conversation_id, source, title, summary, decisions, entities, tags, updated_at, source_hash, distill_mode, model, quotes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", tuple(r))
+        for r in db.execute(
+            "SELECT conversation_id, source, title, summary, decisions, entities, tags, "
+            "updated_at, source_hash, distill_mode, model, quotes FROM l2_digests"):
+            hot.execute(
+                "INSERT INTO l2_digests(conversation_id, source, title, summary, decisions, "
+                "entities, tags, updated_at, source_hash, distill_mode, model, quotes) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", tuple(r))
         # Copy pruned recent L3 messages (capped so cloud stays tiny)
         recent_ids = [
             r["id"]

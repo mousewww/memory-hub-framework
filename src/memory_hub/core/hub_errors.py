@@ -31,5 +31,6 @@ def alert(tag: str, exc: BaseException) -> None:
         with path.open("a", encoding="utf-8") as fh:
             fh.write(_line(tag, exc) + "\n")
             fh.write("".join(traceback.format_exception(type(exc), exc, exc.__traceback__, limit=6)))
+        path.chmod(0o600)
     except Exception:
         pass

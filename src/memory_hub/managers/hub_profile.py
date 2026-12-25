@@ -168,12 +168,14 @@ def expire_stale(db, days: int | None = None) -> int:
 
 
 def active_focus(db, days: int | None = None, limit: int = 12) -> list[dict]:
-    # Read paths may use a read-only connection; schema/expiry writes are best-effort.
-    try:
-        ensure_schema(db)
-        expire_stale(db, days)
-    except Exception as e:
-        hub_errors.warn("profile.active_focus_expiry", e)
+    # Read paths may use a read-only connection; skip maintenance writes there.
+    from memory_hub.core import fast_read
+    if not fast_read.is_readonly(db):
+        try:
+            ensure_schema(db)
+            expire_stale(db, days)
+        except Exception as e:
+            hub_errors.warn("profile.active_focus_expiry", e)
     try:
         rows = db.execute(
             "select topic,category,evidence,stated_at,effective_from,status from recent_focus "
@@ -187,7 +189,9 @@ def active_focus(db, days: int | None = None, limit: int = 12) -> list[dict]:
 
 def default_context(db, max_chars: int = 1200) -> dict:
     """The two profile blocks injected into normal conversations."""
-    ensure_schema(db)
+    from memory_hub.core import fast_read
+    if not fast_read.is_readonly(db):
+        ensure_schema(db)
     core = db.execute("select content, updated_at from l0_profile where key='core_profile'").fetchone()
     core_text = (core["content"] if core else "")[:max_chars]
     focus = []

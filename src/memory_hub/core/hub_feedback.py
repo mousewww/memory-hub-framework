@@ -143,14 +143,10 @@ def load_rules(db, query):
         ).fetchall()
     except sqlite3.Error:
         return empty
-    if not rows:
-        out = empty
-    else:
-        out = {"good_events": {}, "bad_events": {}, "good_convs": {}, "bad_convs": {},
-               "answers": [], "matched": 0, "exact": 0}
     qterms = _terms(query)
-    out = {"good_events": {}, "bad_events": {}, "good_convs": {}, "bad_convs": {},
-           "answers": [], "matched": 0, "exact": 0}
+    out = dict(empty)
+    out.update({"good_events": {}, "bad_events": {}, "good_convs": {}, "bad_convs": {},
+                "answers": []})
 
     def bump(d, key, w):
         if w > d.get(key, 0.0):
@@ -173,11 +169,11 @@ def load_rules(db, query):
         else:
             continue
         verdict = _row_get(r, "verdict", 2)
-        tt = _row_get(r, "target_type", 5)
-        teid = _row_get(r, "target_event_id", 6)
-        tconv = _row_get(r, "target_conversation_id", 7)
-        note = _row_get(r, "note", 8) or ""
-        cf = _row_get(r, "corrected_fact", 9) or ""
+        tt = _row_get(r, "target_type", 3)
+        teid = _row_get(r, "target_event_id", 5)
+        tconv = _row_get(r, "target_conversation_id", 6)
+        note = _row_get(r, "note", 7) or ""
+        cf = _row_get(r, "corrected_fact", 8) or ""
         out["matched"] += 1
         out["exact"] += exact
         if tt == "event" and teid is not None:
@@ -195,6 +191,9 @@ def load_rules(db, query):
             txt = (cf or note).strip()
             if txt and txt not in out["answers"]:
                 out["answers"].append(txt[:600])
+    from memory_hub.core import fast_read
+    if fast_read.is_readonly(db):
+        return out
     try:
         from memory_hub.managers import hub_review
         qtoks = {t.lower() for t in _terms(query)}

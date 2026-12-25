@@ -67,6 +67,8 @@ jobs:
           memory-hub review >/dev/null
           memory-hub backup-prune >/dev/null
           python examples/quickstart.py >/dev/null
+      - name: Entrypoint regression tests (NameError guard)
+        run: python -m unittest discover -s tests -p test_entrypoints.py -v
       - name: Wheel resource check
         run: |
           python -m pip wheel --no-deps -w /tmp/mh-wheel .

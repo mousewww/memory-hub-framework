@@ -65,7 +65,7 @@ def check_backup():
 
 
 def check_disk():
-    free_gb = shutil.disk_usage(BASE).free / 1024 ** 3
+    free_gb = shutil.disk_usage(hub_config.BASE_DIR).free / 1024 ** 3
     if free_gb < MIN_FREE_GB:
         raise RuntimeError(f"only {free_gb:.1f} GB free")
 

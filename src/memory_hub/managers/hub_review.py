@@ -279,7 +279,9 @@ def answer(db, item_id: int, verdict: str, note: str = "", *, skip_writeback: bo
 
 def confirmed_answers(db, query_terms: set[str]) -> list[str]:
     """Confirmed endorsements relevant to a query, clearly labeled by provenance."""
-    ensure_schema(db)
+    from memory_hub.core import fast_read
+    if not fast_read.is_readonly(db):
+        ensure_schema(db)
     out = []
     for r in db.execute("select proposition, user_quote from user_endorsements where status='promoted' order by id desc limit 50"):
         prop = r["proposition"] or ""

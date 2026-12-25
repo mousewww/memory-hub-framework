@@ -4,79 +4,7 @@
 
 ## 架构图
 
-`mermaid
-flowchart TB
-    Clients["接入端：opencode / 其他 Agent / mh.py CLI / 源快照"]
-
-    subgraph Entry["入口 / 接口层"]
-        Server["cloud_server.py<br/>HTTP · /health · /mcp · Bearer"]
-        MCP["mcp_server.py<br/>17 个 MCP 工具 · JSON-RPC"]
-        Query["hub_query.py / stdio"]
-    end
-
-    subgraph Retrieval["检索与问答"]
-        Recall["hub_recall · fast_read<br/>FTS5 + trigram/LIKE + 层间融合"]
-        EventSearch["event_build.search<br/>反馈加权 · event_ts 过滤"]
-        Assist["hub_feedback · hub_aliases · hub_state_context<br/>memory_tree · embed_index 可选"]
-    end
-
-    subgraph Extract["抽取与蒸馏"]
-        LLM["hub_llm.py<br/>opencode run --agent distill<br/>限额回退 + 冷却重探"]
-        EventBuild["event_build.build<br/>逐字引文 / user-only / 时间校验"]
-        Tree["memory_tree · pipeline<br/>分段断点 · L0/L1 合成 · 状态维护"]
-    end
-
-    subgraph Ingest["摄取与同步"]
-        Sync["sync_cloud.py<br/>增量游标 · 文件锁"]
-        Sources["hub_sources.py<br/>多源适配白名单"]
-        IngestCore["hub_ingest · hub_noise<br/>content_hash · 冲突留痕 · 噪声标记"]
-    end
-
-    subgraph Base["领域底座"]
-        Core["hub_core.py<br/>SCHEMA · 版本 · L0 历史 · 时间工具"]
-        DB[("SQLite WAL · data/hot-memory.db<br/>L3 原文 · L2 摘要 · L1 主题 · L0 画像<br/>事件索引 · 时序状态 · 金字塔 · 审计")]
-    end
-
-    Config["可移植性边界：src/hub_config.py<br/>.env / 环境变量 · 路径 · 模型 · 锁 · 调度 · 时区 · 词表"]
-    Ops["调度与运维<br/>systemd timer / Windows 任务计划<br/>auto · backup · health · audit · QC"]
-
-    subgraph Deploy["双端部署拓扑"]
-        Cloud["云服务器 Linux<br/>24×7 权威 MCP 服务"]
-        Local["本机 Windows<br/>离线重算 / 开发迭代"]
-        Cloud <-->|"备份 / 快照同步"| Local
-    end
-
-    Clients --> Server --> MCP --> Recall
-    MCP --> Query
-    Recall --> EventSearch
-    Recall --> Assist
-    MCP --> LLM
-    MCP --> Sync
-    LLM --> EventBuild --> DB
-    LLM --> Tree --> DB
-    Sync --> Sources --> IngestCore --> Core --> DB
-    DB -.-> Recall
-    DB -.-> EventSearch
-    Config -.-> Entry
-    Config -.-> Retrieval
-    Config -.-> Extract
-    Config -.-> Ingest
-    Config -.-> Base
-    Ops -.-> Extract
-    Ops -.-> Ingest
-    Ops -.-> Base
-    Cloud -.-> Server
-    Local -.-> Server
-
-    classDef cfg fill:#fff8ec,stroke:#efd3a3,color:#8a5300;
-    classDef ops fill:#f2f8f4,stroke:#c4dfcd,color:#1c623d;
-    classDef db fill:#eef2f7,stroke:#c7d2e0,color:#2b4263;
-    class Config cfg;
-    class Ops ops;
-    class DB,Core db;
-`
-
-> 图源（单一维护点）：[docs/architecture.mmd](docs/architecture.mmd) · 其余两张：[docs/business-architecture.mmd](docs/business-architecture.mmd) · [docs/runtime-flow.mmd](docs/runtime-flow.mmd)
+图源（单一维护点）：[docs/architecture.mmd](docs/architecture.mmd) · 其余两张：[docs/business-architecture.mmd](docs/business-architecture.mmd) · [docs/runtime-flow.mmd](docs/runtime-flow.mmd)
 
 ## 1. 设计边界
 
@@ -138,10 +66,10 @@ flowchart TB
 - **锁**：`hub_config.file_lock()` 统一封装 `fcntl.flock`（POSIX）与 `msvcrt.locking`（Windows）。
 - **进程/内存探测**：`hub_config.other_runners()`、`mem_available_mb()` 双平台实现。
 - **调度**：`hub_config.schedule_retry()` 优先 `systemd-run`，Windows 用 `schtasks`，否则优雅跳过。
-- **任务协调器**：`src/memory_hub/hub_coord.py` 提供全局单持有者租约（`.coord.lock` + `.coord.owner`）、心跳/TTL 与死 PID 恢复、触发标记幂等消费和 `coord_events` 审计；A/B/C 与人工确认全部串行获取租约，忙时跳过不重试，避免多端或定时器重叠写库。
-- **三层管理员与写读分流**：`src/memory_hub/hub_profile.py` 对事件做影响面分级（日常流水不碰画像；意向/近期关注进 `recent_focus` 带时效；重大既成事实走 `core_profile` 版本化；拿不准进 `profile_review`），`src/memory_hub/hub_critic.py` 作为管理员 C 回原对话复核，高置信裁定、否则推送人工核对。读取时 `memory_profile` / `mh.py profile` 默认只给长期画像 + 近期关注，具体问题再下钻金字塔。
-- **人工确认闭环**：`src/memory_hub/hub_review.py` 在摄取时识别纯确认回复（「对啊 / 就是这样」），关联紧邻的助手推测，存 `user_endorsements`（双出处、不写进 `event_index`），并把待升级背书、低置信事件、冲突等放入 `pending_confirmations`；`mh.py review` 与 MCP `memory_review` 定期输出清单并回写决定，已确认背书以带出处的「用户确认过的推断」注入 `hub_feedback.load_rules`。
-- **按需 LLM 宿主**：`src/memory_hub/llm_session.py` 提供 `opencode_host()` 上下文，支持 `batch`（批次内临时 `opencode serve`，结束/空闲自动关闭，子进程经 `MEMORY_HUB_LLM_SERVER_URL` 复用）、`standalone`（每次 `opencode run --standalone`）、`daemon`（兼容旧常驻服务）；`src/memory_hub/hub_wake.py` 让摄取端只落轻标记并叫醒有界批次，不在同步链路里运行重活。
+- **任务协调器**：`src/memory_hub/managers/hub_coord.py` 提供全局单持有者租约（`.coord.lock` + `.coord.owner`）、心跳/TTL 与死 PID 恢复、触发标记幂等消费和 `coord_events` 审计；A/B/C 与人工确认全部串行获取租约，忙时跳过不重试，避免多端或定时器重叠写库。
+- **三层管理员与写读分流**：`src/memory_hub/managers/hub_profile.py` 对事件做影响面分级（日常流水不碰画像；意向/近期关注进 `recent_focus` 带时效；重大既成事实走 `core_profile` 版本化；拿不准进 `profile_review`），`src/memory_hub/managers/hub_critic.py` 作为管理员 C 回原对话复核，高置信裁定、否则推送人工核对。读取时 `memory_profile` / `mh.py profile` 默认只给长期画像 + 近期关注，具体问题再下钻金字塔。
+- **人工确认闭环**：`src/memory_hub/managers/hub_review.py` 在摄取时识别纯确认回复（「对啊 / 就是这样」），关联紧邻的助手推测，存 `user_endorsements`（双出处、不写进 `event_index`），并把待升级背书、低置信事件、冲突等放入 `pending_confirmations`；`mh.py review` 与 MCP `memory_review` 定期输出清单并回写决定，已确认背书以带出处的「用户确认过的推断」注入 `hub_feedback.load_rules`。
+- **按需 LLM 宿主**：`src/memory_hub/llm/llm_session.py` 提供 `opencode_host()` 上下文，支持 `batch`（批次内临时 `opencode serve`，结束/空闲自动关闭，子进程经 `MEMORY_HUB_LLM_SERVER_URL` 复用）、`standalone`（每次 `opencode run --standalone`）、`daemon`（兼容旧常驻服务）；`src/memory_hub/managers/hub_wake.py` 让摄取端只落轻标记并叫醒有界批次，不在同步链路里运行重活。
 - **模型**：模型 ID、免费档前缀、新鲜模型家族规则、agent 名全部配置化，不绑定具体厂商。
 - **领域词表**：同义词与别名支持从 `MEMORY_HUB_SYNONYMS` / `MEMORY_HUB_ALIASES` JSON 注入，框架本身只带通用默认词。
 - **凭证**：只从环境变量或本地忽略文件（`.env` / `embed.env` / `llm.env`）读取，仓库内无密钥。

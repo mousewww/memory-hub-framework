@@ -255,7 +255,7 @@ def main():
                 rounds.append(rec_r)
                 if rec_r["l2_after"] == rec_r["l2_before"] and rec_r["events_after"] == ev_before and rnd >= 1:
                     # no progress at all this round: stop looping
-                    pass
+                    break
 
         try:
             maint = state_maint.maintain(db)

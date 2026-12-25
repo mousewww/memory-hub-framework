@@ -8,6 +8,12 @@ def reader(path):
     d.execute('pragma trusted_schema=off');d.execute('pragma temp_store=memory')
     d.execute('pragma cache_size=-4096');d.execute('begin')
     return d
+def is_readonly(db)->bool:
+    try:
+        row=db.execute('pragma query_only').fetchone()
+        return bool(row and row[0])
+    except sqlite3.Error:
+        return False
 def cap(n,low,hi):return min(max(int(n),low),hi)
 def fmt(ts):return dt.datetime.fromtimestamp(ts,TZ).strftime('%Y-%m-%d %H:%M') if ts else '?'
 def preview(t,n):

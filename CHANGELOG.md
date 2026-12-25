@@ -17,7 +17,7 @@ First open-source-ready release of the framework (no user content or credentials
 - Single-owner task coordinator (`hub_coord`) with lease/heartbeat/stale recovery and audit trail.
 - On-demand LLM host (`llm_session`) plus direct API backend with stable `x-opencode-session`; opencode CLI kept as fallback.
 - Optional read-only finance bridge and structured idempotent ledger write bridge (both disabled by default).
-- Deployment adapters: systemd + Windows Task Scheduler, reversible cloud cutover script, backup pruning with dry-run and manifest.
+- Deployment adapters: systemd + Windows Task Scheduler, backup pruning with dry-run and manifest.
 - Offline unit/regression tests and Mermaid architecture/business/runtime diagrams.
 
 ### Notes

@@ -8,7 +8,7 @@ Exposes:
   - GET  /api/timeline?limit=12&source=...
   - GET  /api/drilldown?id=...&seq=...&window=2
   - POST /api/save   {"layer":"L1","title":"...","content":"...","tags":"..."}
-  - POST /mcp        Streamable/JSON-RPC 2.0 MCP endpoint (same 5 tools)
+  - POST /mcp        Streamable/JSON-RPC 2.0 MCP endpoint (17 MCP tools)
 All endpoints except /health require: Authorization: Bearer <MEMORY_HUB_TOKEN>
 """
 
@@ -51,7 +51,12 @@ HOST = hub_config.HOST
 PORT = hub_config.PORT
 
 
+REQUEST_TIMEOUT_S = 30
+
+
 class Handler(BaseHTTPRequestHandler):
+    timeout = REQUEST_TIMEOUT_S
+
     def log_message(self, fmt, *args):
         # Never log query-string credentials or search phrases.
         sys.stderr.write(f"[memory-hub] {self.client_address[0]} {self.command} {urllib.parse.urlsplit(self.path).path}\n")

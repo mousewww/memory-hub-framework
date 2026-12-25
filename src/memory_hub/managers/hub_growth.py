@@ -173,11 +173,14 @@ def harvest_conversations(db, *, limit: int = 500) -> dict:
         "select id, conversation_id, body from messages "
         "where role='user' and is_noise=0 order by id desc limit ?", (limit,)
     ).fetchall()
+    from memory_hub.core import fast_read
     try:
         from memory_hub.managers import hub_review
 
-        hub_review.ensure_schema(db)
-    except Exception:
+        if not fast_read.is_readonly(db):
+            hub_review.ensure_schema(db)
+    except Exception as e:
+        hub_errors.warn("growth.review_schema", e)
         hub_review = None
     for r in rows:
         body = (r["body"] or "").strip()

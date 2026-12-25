@@ -111,7 +111,7 @@ def _distill_one(c, msgs, llm, db_path=None):
             groups, cur, size = [], [], 0
             for n in all_notes:
                 ns = len(json.dumps(n, ensure_ascii=False))
-                if cur and size + ns > L2_MERGE_NOTE_LIMIT:
+                if cur and size + ns > _facade.L2_MERGE_NOTE_LIMIT:
                     groups.append(cur)
                     cur, size = [], 0
                 cur.append(n)

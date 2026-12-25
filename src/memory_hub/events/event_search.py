@@ -425,8 +425,16 @@ def main():
         except sqlite3.OperationalError:
             stats["attempted"] = 0
         print(json.dumps(stats))
+        db.close()
         return
     db = connect(a.db)
+    try:
+        return _main_with_db(a, db)
+    finally:
+        db.close()
+
+
+def _main_with_db(a, db):
     ensure_event_schema(db)
     if a.conversations:
         ids = [x.strip() for x in a.conversations.split(",") if x.strip()]
@@ -456,6 +464,9 @@ def main():
         ).fetchall()
     else:
         raise SystemExit("need --conversations, --query or --all")
+    from memory_hub.llm import hub_llm
+    from memory_hub.llm.hub_llm import load_llm_env
+
     llm = hub_llm.pipeline_llm(a.model) if a.backend == "opencode" else load_llm_env()
     stats = build(db, targets, llm, force=a.force, include_ai=a.include_ai)
     print(json.dumps(stats, ensure_ascii=False))

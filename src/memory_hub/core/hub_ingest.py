@@ -3,6 +3,7 @@ import hashlib,json,sqlite3,time,os,contextlib,collections
 from memory_hub import hub_config
 from pathlib import Path
 from memory_hub.core.hub_noise import classify_noise, ensure_noise_columns
+from memory_hub.core import hub_errors
 ROOT=hub_config.BASE_DIR
 DB=hub_config.DB_PATH
 ALLOWED=set(hub_config.ALLOWED_SOURCES)
@@ -86,7 +87,11 @@ def merge(db,cid_source,ext,title,created,updated,msgs,batch,stats):
     hints={}
     for mid,seq,role,stamp,body in msgs:
         if not isinstance(mid,str) or mid in used or role not in ('user','assistant') or not isinstance(body,str) or not body.strip() or len(body)>8000000:raise ValueError('message')
-        valid_id(mid);used.add(mid);stamp=ts(stamp);seq=int(seq);hints[mid]=seq
+        valid_id(mid)
+        used.add(mid)
+        stamp=ts(stamp)
+        seq=int(seq)
+        hints[mid]=seq
         prev=existing.get(mid)
         if prev is None:
             flag, nkind = classify_noise(role, body)
@@ -122,8 +127,8 @@ def merge(db,cid_source,ext,title,created,updated,msgs,batch,stats):
     try:
         from memory_hub.managers import hub_review
         stats['endorsements']=len(hub_review.scan_conversation(db,cid))
-    except Exception:
-        pass
+    except Exception as e:
+        hub_errors.alert("ingest.endorsement_scan", e)
 def ingest_batch(payload,ident,path=DB):
     if payload.get('v')!=2: raise ValueError('version')
     parent=payload.get('parent','')

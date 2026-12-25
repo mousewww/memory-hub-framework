@@ -15,6 +15,7 @@ import time
 from pathlib import Path
 
 from memory_hub import hub_config
+from memory_hub.core import hub_errors
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS growth_signals (
@@ -159,8 +160,8 @@ def _contradicts_state(db, text: str) -> dict | None:
         for f in focus:
             if sum(1 for t in toks if t in (f["topic"] or "").lower()) >= 2 and _NEG.search(low):
                 return {"table": "recent_focus", "topic": f["topic"][:200]}
-    except Exception:
-        pass
+    except Exception as e:
+        hub_errors.warn("growth.contradicts_state", e)
     return None
 
 
@@ -224,8 +225,8 @@ def eval_candidates(db, limit: int = 50) -> list[dict]:
             "where active=1 and verdict in ('bad','partial') order by at desc limit 20"
         ):
             out.append({"kind": "explicit_feedback", "detail": dict(r)})
-    except Exception:
-        pass
+    except Exception as e:
+        hub_errors.warn("growth.collect_signals", e)
     return out
 
 
@@ -266,8 +267,8 @@ def harvest_all(db) -> dict:
         from memory_hub.managers import hub_obs
 
         hub_obs.emit(db, "growth", "harvest", {"signals": res["mcp"]["emitted"] + res["conversations"]["emitted"]})
-    except Exception:
-        pass
+    except Exception as e:
+        hub_errors.warn("growth.observe_harvest", e)
     try:
         from memory_hub import hub_config as cfg
         from pathlib import Path
@@ -276,7 +277,8 @@ def harvest_all(db) -> dict:
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(digest(db) + "\n", encoding="utf-8")
         res["digest"] = str(out)
-    except Exception:
-        pass
+    except Exception as e:
+        hub_errors.alert("growth.write_digest", e)
+        raise
     db.commit()
     return res

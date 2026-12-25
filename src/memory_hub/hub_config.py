@@ -252,7 +252,7 @@ def mem_available_mb() -> int:
             for line in Path("/proc/meminfo").read_text(encoding="utf-8").splitlines():
                 if line.startswith("MemAvailable:"):
                     return int(line.split()[1]) // 1024
-        except Exception:
+        except (OSError, ValueError, IndexError):
             pass
         return 9999
     try:

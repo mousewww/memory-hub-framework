@@ -9,6 +9,7 @@ import time
 import uuid
 
 from memory_hub import hub_config
+from memory_hub.core import hub_errors
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS ops_events (
@@ -65,8 +66,8 @@ def emit(db, stage: str, event: str, detail=None, *, run_id: str | None = None,
             (rid, stage, event, text[:1000], ms, time.time()),
         )
         db.commit()
-    except Exception:
-        pass
+    except Exception as e:
+        hub_errors.warn("obs.emit", e)
 
 
 def recent(db, limit: int = 30, run_id: str | None = None) -> list[dict]:

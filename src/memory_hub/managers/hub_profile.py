@@ -18,6 +18,7 @@ import re
 import time
 
 from memory_hub import hub_config
+from memory_hub.core import hub_errors
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS profile_impacts (
@@ -171,8 +172,8 @@ def active_focus(db, days: int | None = None, limit: int = 12) -> list[dict]:
     try:
         ensure_schema(db)
         expire_stale(db, days)
-    except Exception:
-        pass
+    except Exception as e:
+        hub_errors.warn("profile.active_focus_expiry", e)
     try:
         rows = db.execute(
             "select topic,category,evidence,stated_at,effective_from,status from recent_focus "

@@ -15,6 +15,7 @@ import hashlib
 import json
 import re
 import time
+from memory_hub.core import hub_errors
 
 _STRONG = ("对啊对啊", "对对对", "就是这样", "就是如此", "确实是这样", "正是如此",
            "确实如此", "没错", "完全同意", "exactly", "thatsright", "that'sright")
@@ -198,8 +199,8 @@ def collect_signals(db, max_low_conf: int = 5) -> dict:
             }, source_role="event_extractor", confidence=0.3,
                 ref_table="event_index", ref_id=r["id"])
             added += bool(rid)
-    except Exception:
-        pass
+    except Exception as e:
+        hub_errors.warn("review.collect_signals", e)
     db.commit()
     return {"enqueued": added}
 
@@ -269,8 +270,9 @@ def answer(db, item_id: int, verdict: str, note: str = "", *, skip_writeback: bo
             from memory_hub.managers import hub_writeback
 
             writes = hub_writeback.apply_decision(db, dict(row), v, source="human_confirmed", note=note)
-        except Exception:
-            pass
+        except Exception as e:
+            hub_errors.alert("review.apply_decision", e)
+            raise
     db.commit()
     return {"id": item_id, "verdict": v, "proposition": row["proposition"], "writes": writes}
 

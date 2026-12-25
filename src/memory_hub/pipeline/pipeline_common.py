@@ -4,6 +4,7 @@ import os
 import sqlite3
 from pathlib import Path
 from memory_hub import hub_config
+from memory_hub.core import hub_errors
 
 
 def l2_backlog(db):
@@ -50,8 +51,9 @@ def event_backlog_cids(db, limit):
     try:
         from memory_hub.events import event_build
         event_build.ensure_event_schema(db)
-    except Exception:
-        pass
+    except Exception as e:
+        hub_errors.alert("pipeline.event_schema", e)
+        raise
     rows = db.execute(
         """select c.id from conversations c
            left join event_conv_state s on s.cid=c.id

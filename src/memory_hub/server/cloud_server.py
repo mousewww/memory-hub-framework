@@ -194,7 +194,9 @@ class Handler(BaseHTTPRequestHandler):
             method = body.get("method")
             try:
                 if method == "notifications/initialized":
-                    self.send_response(202);self.end_headers();return
+                    self.send_response(202)
+                    self.end_headers()
+                    return
                 if method == "initialize":
                     res = {
                         "protocolVersion": negotiate_protocol((body.get("params") or {}).get("protocolVersion") or ""),

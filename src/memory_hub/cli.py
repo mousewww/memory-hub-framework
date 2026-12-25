@@ -17,10 +17,10 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from memory_hub.core import hub_errors
 
 SRC = Path(__file__).resolve().parent
 ROOT = SRC.parent.parent
-sys.path.insert(0, str(SRC.parent))
 from memory_hub import hub_config  # noqa: E402
 
 JOBS: dict[str, tuple[str, list[str]]] = {
@@ -183,8 +183,8 @@ def main() -> int:
     try:
         sys.stdout.reconfigure(encoding="utf-8")
         sys.stderr.reconfigure(encoding="utf-8")
-    except Exception:
-        pass
+    except Exception as e:
+        hub_errors.warn("cli.stderr_encoding", e)
     ap = argparse.ArgumentParser(description="Memory Hub framework CLI")
     ap.add_argument("--init", action="store_true", help="create data directories and print resolved config")
     ap.add_argument("--config", action="store_true", help="alias for --init")

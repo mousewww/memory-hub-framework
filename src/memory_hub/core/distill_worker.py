@@ -14,7 +14,6 @@ from pathlib import Path
 from memory_hub import hub_config
 BASE = hub_config.SRC_DIR
 DB = hub_config.DB_PATH
-sys.path.insert(0, str(BASE))
 from memory_hub.core import hub_facade as memory_hub  # noqa: E402
 
 

@@ -14,6 +14,7 @@ import re
 import time
 
 from memory_hub import hub_config
+from memory_hub.core import hub_errors
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS critic_runs (
@@ -39,8 +40,8 @@ def ensure_schema(db, commit: bool = False) -> None:
         if col not in cols:
             try:
                 db.execute(f"alter table critic_runs add column {col} text")
-            except Exception:
-                pass
+            except Exception as e:
+                hub_errors.warn("critic.migrate", e)
     if commit:
         db.commit()
 
@@ -170,8 +171,9 @@ def _apply_high_confidence(db, item: dict, verdict: str, evidence: dict) -> None
         enriched["evidence"]["support"] = evidence.get("support") or []
         enriched["evidence"]["valid_evidence"] = evidence.get("valid_evidence") or []
         hub_writeback.apply_decision(db, enriched, verdict, source="critic_c", note="管理员C复核确认")
-    except Exception:
-        pass
+    except Exception as e:
+        hub_errors.alert("critic.apply_decision", e)
+        raise
 
 
 def _escalate_to_user(db, item_id: int, item: dict, notify: bool, reason: str) -> bool:
@@ -238,8 +240,8 @@ def verify_item(db, item_id: int, *, notify: bool = True,
 
         hub_obs.emit(db, "critic", "verdict",
                      {"item_id": item_id, "verdict": verdict, "agent": bool(agent_res)})
-    except Exception:
-        pass
+    except Exception as e:
+        hub_errors.warn("critic.observe_verdict", e)
 
     if verdict != "unsure" and conf >= threshold:
         _apply_high_confidence(db, item, verdict, evidence)

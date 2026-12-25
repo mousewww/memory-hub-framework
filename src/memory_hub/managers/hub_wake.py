@@ -17,6 +17,7 @@ import time
 from pathlib import Path
 
 from memory_hub import hub_config
+from memory_hub.core import hub_errors
 
 
 def _lock_path() -> Path:
@@ -32,8 +33,9 @@ def mark_pending(reason: str = "ingest", count: int = 0) -> dict:
             tmp = Path(str(hub_config.INGEST_TRIGGER) + ".tmp")
             tmp.write_text(json.dumps(rec, ensure_ascii=False), encoding="utf-8")
             os.replace(tmp, hub_config.INGEST_TRIGGER)
-    except Exception:
-        pass
+    except Exception as e:
+        hub_errors.alert("wake.mark_pending", e)
+        raise
     return rec
 
 
@@ -80,8 +82,8 @@ def wake_runner() -> bool:
         if hub_coord.active_owner() is not None:
             hub_coord._log("wake", "skipped_active", "", "trigger kept for next run")
             return False
-    except Exception:
-        pass
+    except Exception as e:
+        hub_errors.warn("wake.coord_check", e)
     try:
         if not hub_config.is_windows() and shutil.which("systemctl"):
             for unit in ("memory-hub-wake.service", "memory-hub-v21-auto.service"):
@@ -101,8 +103,8 @@ def wake_runner() -> bool:
             )
             if r.returncode == 0:
                 return True
-    except Exception:
-        pass
+    except Exception as e:
+        hub_errors.warn("wake.scheduler_start", e)
     return _detached_runner()
 
 

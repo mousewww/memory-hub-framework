@@ -26,7 +26,6 @@ from pathlib import Path
 from memory_hub import hub_config
 BASE = hub_config.SRC_DIR
 DB = hub_config.DB_PATH
-sys.path.insert(0, str(BASE))
 from memory_hub.core.hub_facade import open_db  # noqa: E402
 from memory_hub.core.memory_tree import (  # noqa: E402
     chunk_content_hash,

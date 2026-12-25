@@ -12,6 +12,7 @@ import importlib
 import time
 
 from memory_hub import hub_config
+from memory_hub.core import hub_errors
 
 SCHEMA_VERSION = 1
 
@@ -73,15 +74,19 @@ def ensure_schema(db, *, commit: bool = True) -> dict:
             fn = getattr(mod, func_name, None)
             if fn:
                 fn(db)
-        except Exception:
-            pass
+        except Exception as e:
+            hub_errors.alert(f"schema.dynamic.{mod_name}.{func_name}", e)
+            failures.append(f"{mod_name}.{func_name}: {type(e).__name__}: {str(e)[:200]}")
 
     try:
         from memory_hub.pipeline import reextract
 
         db.executescript(reextract.STATE_SQL)
-    except Exception:
-        pass
+    except Exception as e:
+        hub_errors.alert("schema.state_sql", e)
+        failures.append(f"reextract.STATE_SQL: {type(e).__name__}: {str(e)[:200]}")
+    if failures:
+        raise RuntimeError("schema bootstrap failed: " + "; ".join(failures))
 
     db.executescript(
         "CREATE TABLE IF NOT EXISTS schema_meta("

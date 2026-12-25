@@ -14,6 +14,7 @@ while unrelated queries are unaffected. Rules are additive, bounded and auditabl
 import re
 import sqlite3
 import time
+from memory_hub.core import hub_errors
 
 _WS = re.compile(r"\s+")
 
@@ -200,6 +201,6 @@ def load_rules(db, query):
         for line in hub_review.confirmed_answers(db, qtoks):
             if line not in out["answers"]:
                 out["answers"].append(line)
-    except Exception:
-        pass
+    except Exception as e:
+        hub_errors.warn("feedback.confirmed_answers", e)
     return out

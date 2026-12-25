@@ -12,7 +12,9 @@ def run(db,path,kind):
     if prev and prev[0]==mark:return {'status':'unchanged'}
     stats=collections.Counter()
     with closing(sqlite3.connect(path.resolve().as_uri()+'?mode=ro',uri=True,timeout=15)) as src:
-        src.execute('pragma trusted_schema=off');src.execute('pragma query_only=on');src.execute('begin')
+        src.execute('pragma trusted_schema=off')
+        src.execute('pragma query_only=on')
+        src.execute('begin')
         if kind=='cloud-main':
             conv="SELECT 'cloud-main',id,id,title,started_at,ended_at FROM sessions"
             query="SELECT id,role,timestamp,content FROM messages WHERE session_id=? AND role IN ('user','assistant') ORDER BY id"

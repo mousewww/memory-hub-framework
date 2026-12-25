@@ -6,6 +6,7 @@ import time
 from pathlib import Path
 
 from memory_hub import hub_config
+from memory_hub.core import hub_errors
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS llm_usage (
@@ -65,8 +66,8 @@ def record(db, role: str, model: str = "", prompt_chars: int = 0) -> None:
             (day, role, model or "", int(prompt_chars or 0), time.time()),
         )
         db.commit()
-    except Exception:
-        pass
+    except Exception as e:
+        hub_errors.warn("budget.record", e)
 
 
 def usage_report(db) -> dict:

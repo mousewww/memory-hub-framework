@@ -20,7 +20,6 @@ from pathlib import Path
 
 from memory_hub import hub_config
 BASE = hub_config.SRC_DIR
-sys.path.insert(0, str(BASE))
 
 from memory_hub.events import event_build  # noqa: E402
 

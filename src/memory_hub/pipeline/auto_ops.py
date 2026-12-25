@@ -32,12 +32,12 @@ from pathlib import Path
 
 from memory_hub import hub_config
 BASE = hub_config.SRC_DIR
-sys.path.insert(0, str(BASE))
 from memory_hub.events import event_build  # noqa: E402
 from memory_hub.core import hub_ingest  # noqa: E402
 from memory_hub.core.hub_core import ensure_l0_history  # noqa: E402
 from memory_hub.pipeline import state_maint  # noqa: E402
 from memory_hub.pipeline.pipeline_common import event_backlog_cids, l2_backlog, mark_l2_pending_stale, other_runners  # noqa: E402
+from memory_hub.core import hub_errors
 
 DB = hub_config.DB_PATH
 LOCK = hub_config.V21_AUTO_LOCK
@@ -128,8 +128,8 @@ def daily_checks(db):
                         json.dumps({"at": time.strftime("%Y-%m-%d %H:%M:%S"), "summary": summary},
                                    ensure_ascii=False, indent=2), encoding="utf-8")
                     out["secret_scan"] = {k: v.get("messages") for k, v in data.items() if v.get("messages")}
-                except Exception:
-                    pass
+                except Exception as e:
+                    hub_errors.warn("auto_ops.secret_scan", e)
             else:
                 alert(f"v21 auto-ops secret scan rc={p.returncode}")
         except Exception as exc:
@@ -155,8 +155,8 @@ def daily_checks(db):
             try:
                 q = json.loads((p.stdout or "").strip().splitlines()[-1])
                 out["l2_qc"] = {k: q.get(k) for k in ("sampled", "quotes_invalid", "hard_failures", "flag_counts")}
-            except Exception:
-                pass
+            except Exception as e:
+                hub_errors.warn("auto_ops.l2_qc", e)
             if p.returncode != 0:
                 alert(f"v21 auto-ops L2 QC hard failures rc={p.returncode}: {(p.stdout or '')[-200:]}")
         except Exception as exc:
@@ -283,8 +283,9 @@ def main():
             except subprocess.TimeoutExpired:
                 audit_tail = "audit timeout"
 
+        maint_error = None
         try:
-            import hub_profile, hub_review, hub_critic, hub_growth
+            from memory_hub.managers import hub_critic, hub_growth, hub_profile, hub_review
             hub_profile.expire_stale(db)
             hub_critic.review_pending(db)
             hub_review.collect_signals(db)
@@ -292,8 +293,10 @@ def main():
                 hub_growth.harvest_all(db)
             (hub_config.PROFILES_DIR / "review_latest.md").write_text(
                 hub_review.digest(db), encoding="utf-8")
-        except Exception:
-            pass
+        except Exception as e:
+            maint_error = f"{type(e).__name__}: {str(e)[:200]}"
+            hub_errors.alert("auto_ops.manager_maintenance", e)
+            alert(f"v21 auto-ops manager maintenance failed: {maint_error}")
         l2_after = l2_backlog(db)
         ev_after = len(event_backlog_cids(db, 1000))
         retry_scheduled = False
@@ -313,6 +316,7 @@ def main():
             "l0_changed": bool((maint.get("l0_current_status") or {}).get("changed")) if isinstance(maint, dict) else False,
             "l0_version": (maint.get("l0_current_status") or {}).get("version") if isinstance(maint, dict) else None,
             "daily_checks": daily,
+            "maintenance_error": maint_error,
             "backlog_remaining": bool(l2_after or ev_after),
             "retry_scheduled": retry_scheduled,
             "elapsed_s": round(time.time() - started, 1),

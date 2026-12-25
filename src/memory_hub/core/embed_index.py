@@ -23,8 +23,8 @@ from pathlib import Path
 
 from memory_hub import hub_config
 BASE = hub_config.SRC_DIR
-sys.path.insert(0, str(BASE))
 from memory_hub.core.hub_core import DEFAULT_HOT_DB, open_db  # noqa: E402
+from memory_hub.core import hub_errors
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS l2_vectors(
@@ -146,8 +146,8 @@ def _qcache_get(db, key):
         row = db.execute("select vec from query_embedding_cache where qkey=?", (key,)).fetchone()
         if row is not None:
             return array("f", row[0])
-    except Exception:
-        pass
+    except Exception as e:
+        hub_errors.warn("qcache.get", e)
     return None
 
 
@@ -167,8 +167,8 @@ def _qcache_put(db, env, key, vec):
             con.commit()
         finally:
             con.close()
-    except Exception:
-        pass
+    except Exception as e:
+        hub_errors.warn("qcache.put", e)
 
 
 def query_vector(env, text, db=None):

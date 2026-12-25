@@ -25,6 +25,12 @@ First open-source-ready release of the framework (no user content or credentials
 
 ## [Unreleased]
 
+### Changed (governance pass, phase 0+1)
+- Removed redundant `sys.path.insert` bootstraps and expanded multi-statement lines.
+- Replaced 39 silent `except Exception: pass` handlers with tagged stderr warnings (`hub_errors.warn`) or durable `alerts.log` alerts plus explicit failure (`hub_errors.alert`), including confirmation writeback, critic apply, growth digest, and schema bootstrap.
+- Fixed a real hidden import bug in `pipeline.auto_ops` (`import hub_profile, ...` → package imports) that had been masked by silent exception swallowing.
+- CI now gates against new `except Exception: pass` handlers.
+
 ### Fixed (from external code review)
 - `secret-scan` and `growth` CLI commands after package reorganization (`hub_config` import paths).
 - Wheel now ships all 4 role prompt files under `memory_hub/llm/prompts/`; added the missing 3 role cards.

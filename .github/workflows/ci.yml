@@ -30,6 +30,17 @@ jobs:
             echo "Possible API key found" >&2
             exit 1
           fi
+      - name: No silent exception swallowing
+        run: |
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          pat = re.compile(r"except\s+Exception\s*:\s*pass|except\s+Exception\s*:\s*\n\s*pass")
+          bad = [str(p) for p in Path("src/memory_hub").rglob("*.py")
+                 if p.name != "hub_errors.py" and pat.search(p.read_text("utf-8"))]
+          assert not bad, f"Unexpected silent exception swallowing: {bad}"
+          print("no silent exception swallowing")
+          PY
       - name: Package install & CLI smoke test
         run: |
           python -m pip install --no-deps -e .

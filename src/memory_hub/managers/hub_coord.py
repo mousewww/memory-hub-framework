@@ -17,6 +17,7 @@ import time
 from pathlib import Path
 
 from memory_hub import hub_config
+from memory_hub.core import hub_errors
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS coord_events (
@@ -61,8 +62,8 @@ def _log(stage: str, event: str, owner: str = "", detail: str = "") -> None:
                 (stage, event, owner or "", (detail or "")[:500], time.time()),
             )
             db.commit()
-    except Exception:
-        pass
+    except Exception as e:
+        hub_errors.warn("coord.log", e)
 
 
 def _read_owner() -> dict | None:

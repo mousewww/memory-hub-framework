@@ -27,6 +27,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from memory_hub import hub_config
+from memory_hub.core import hub_errors
 
 
 @dataclass
@@ -100,8 +101,8 @@ def _terminate(proc: subprocess.Popen) -> None:
         except Exception:
             try:
                 proc.kill()
-            except Exception:
-                pass
+            except Exception as e:
+                hub_errors.warn("llm_host.terminate", e)
 
 
 def _start_temp_server(port: int, password: str) -> subprocess.Popen:

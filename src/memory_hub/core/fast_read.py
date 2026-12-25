@@ -73,7 +73,9 @@ def search_exact(db,args):
     if len(lines)<len(ids):txt+='\nMore results: offset='+str(offset+len(lines))
     return txt[:budget]
 def read_original(db,args):
-    row=int(args['row_id']);start=max(0,int(args.get('char_offset',0)));n=cap(args.get('max_chars',5000),1,16000)
+    row=int(args['row_id'])
+    start=max(0,int(args.get('char_offset',0)))
+    n=cap(args.get('max_chars',5000),1,16000)
     r=db.execute("""select conversation_id,seq,role,created_at,length(body) size,substr(body,?,?) part
     from messages where id=?""",(start+1,n,row)).fetchone()
     if r is None:raise ValueError('unknown row')
@@ -85,7 +87,9 @@ def drilldown_conversation(db,conversation_id,around_seq=None,window=2,max_chars
     if not c:return preview('Conversation not found',budget)
     params=[conversation_id];tail=''
     if around_seq is not None:
-        window=cap(window,0,8);tail+=' and seq between ? and ?';params+=[max(0,around_seq-window),around_seq+window]
+        window=cap(window,0,8)
+        tail+=' and seq between ? and ?'
+        params+=[max(0,around_seq-window),around_seq+window]
     if not include_noise:
         cols={r[1] for r in db.execute('pragma table_info(messages)')}
         if 'is_noise' in cols:tail+=' and coalesce(is_noise,0)=0'

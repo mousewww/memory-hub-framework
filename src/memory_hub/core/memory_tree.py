@@ -27,7 +27,6 @@ from memory_hub import hub_config
 BASE = hub_config.SRC_DIR
 DB = hub_config.DB_PATH
 TZ = timezone(timedelta(hours=8))
-sys.path.insert(0, str(BASE))
 from memory_hub.core.hub_facade import fmt_ts, open_db, query_terms  # noqa: E402
 
 CHUNK_CHARS = 8000

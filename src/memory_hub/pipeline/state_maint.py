@@ -21,7 +21,6 @@ from pathlib import Path
 
 from memory_hub import hub_config
 BASE = hub_config.SRC_DIR
-sys.path.insert(0, str(BASE))
 from memory_hub.core.hub_core import ensure_l0_history, fmt_ts, open_db, save_l0_profile  # noqa: E402
 
 OPS_SCHEMA = """

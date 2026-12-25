@@ -17,6 +17,7 @@ import urllib.request
 from pathlib import Path
 
 from memory_hub.core.hub_core import LOCAL_TZ, fmt_ts
+from memory_hub.core import hub_errors
 
 # -------------------- Zero-Cost Rule Digest --------------------
 
@@ -234,8 +235,8 @@ def call_llm(llm: dict, system_prompt: str, user_prompt: str, max_tokens: int = 
                 raise RuntimeError(f"LLM daily budget exceeded for role '{role}'")
     except RuntimeError:
         raise
-    except Exception:
-        pass
+    except Exception as e:
+        hub_errors.warn("llm.budget_check", e)
 
     url = f"{llm['base'].rstrip('/')}/chat/completions"
     models = [llm["model"]] + [m for m in (llm.get("fallback_models") or []) if m and m != llm["model"]]
@@ -286,8 +287,8 @@ def call_llm(llm: dict, system_prompt: str, user_prompt: str, max_tokens: int = 
 
                     with closing(open_db(hub_config.DB_PATH)) as bdb:
                         budget.record(bdb, role, model, prompt_chars)
-                except Exception:
-                    pass
+                except Exception as e:
+                    hub_errors.warn("llm.budget_record", e)
                 return out
             except urllib.error.HTTPError as e:
                 last_err = f"HTTP {e.code}: {e.read().decode('utf-8', errors='ignore')[:200]}"
@@ -442,8 +443,8 @@ def _msg_line(seq: int, role: str, body: str, created_at) -> str:
     if created_at:
         try:
             date = _dt.datetime.fromtimestamp(created_at, LOCAL_TZ).strftime("%Y-%m-%d")
-        except Exception:
-            pass
+        except Exception as e:
+            hub_errors.warn("llm.msg_date", e)
     return f"[#{seq} {role} | {date}] {(body or '').strip()}"
 
 
@@ -668,8 +669,8 @@ def _ckpt_save(con, cid, idx, count, seg_hash, notes, model):
     except sqlite3.Error:
         try:
             con.rollback()
-        except Exception:
-            pass
+        except Exception as e:
+            hub_errors.warn("llm.checkpoint_save_rollback", e)
 
 
 def _ckpt_clear(con, cid):
@@ -679,8 +680,8 @@ def _ckpt_clear(con, cid):
     except sqlite3.Error:
         try:
             con.rollback()
-        except Exception:
-            pass
+        except Exception as e:
+            hub_errors.warn("llm.checkpoint_clear_rollback", e)
 
 
 def session_for(conversation_id: str) -> str:

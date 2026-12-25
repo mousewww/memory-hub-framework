@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import time
+from memory_hub.core import hub_errors
 
 
 def _first_quote(item: dict) -> dict:
@@ -43,8 +44,9 @@ def apply_decision(db, item: dict, verdict: str, *, source: str = "human_confirm
         try:
             from memory_hub.managers import hub_profile
             hub_profile.ensure_schema(db)
-        except Exception:
-            pass
+        except Exception as e:
+            hub_errors.alert("writeback.profile_schema", e)
+            raise
         if verdict == "confirm":
             src = "human_confirmed" if source == "human_confirmed" else "critic_c"
             db.execute(
@@ -59,8 +61,9 @@ def apply_decision(db, item: dict, verdict: str, *, source: str = "human_confirm
             try:
                 from memory_hub.pipeline import state_maint
                 state_maint.ensure_ops_schema(db)
-            except Exception:
-                pass
+            except Exception as e:
+                hub_errors.alert("writeback.ops_schema", e)
+                raise
             cols = {r[1] for r in db.execute("pragma table_info(state_change_log)")} if db.execute(
                 "select 1 from sqlite_master where type='table' and name='state_change_log'"
             ).fetchone() else set()
@@ -84,8 +87,9 @@ def apply_decision(db, item: dict, verdict: str, *, source: str = "human_confirm
                     (ev.get("conversation_id") or "", (note or "人工驳回画像变更")[:300], now),
                 )
                 writes.append("profile_impacts:rejected")
-            except Exception:
-                pass
+            except Exception as e:
+                hub_errors.alert("writeback.reject", e)
+                raise
 
     elif kind == "low_confidence" and item.get("ref_table") == "event_index" and item.get("ref_id"):
         cols = {r[1] for r in db.execute("pragma table_info(event_index)")}

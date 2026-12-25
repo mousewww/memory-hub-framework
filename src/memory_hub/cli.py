@@ -29,6 +29,7 @@ JOBS: dict[str, tuple[str, list[str]]] = {
     "query": ("memory_hub.core.hub_query", []),
     "sync": ("memory_hub.pipeline.sync_cloud", []),
     "sync-cc": ("memory_hub.pipeline.cc_sync", []),
+    "upload-cc": ("memory_hub.pipeline.snapshot_cc", []),
     "tree": ("memory_hub.core.memory_tree", ["build"]),
     "embed": ("memory_hub.core.embed_index", []),
     "health": ("memory_hub.pipeline.health_check", []),

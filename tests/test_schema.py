@@ -18,8 +18,19 @@ class SchemaTest(unittest.TestCase):
             c = sqlite3.connect(str(path))
             try:
                 # Simulate an existing production DB with an actual row
-                c.execute("create table messages(id integer primary key, body text)")
-                c.execute("insert into messages values(1, 'existing user fact')")
+                c.execute("""create table messages(
+                    id integer primary key autoincrement,
+                    conversation_id text not null,
+                    external_id text not null,
+                    seq integer not null,
+                    role text not null,
+                    created_at real,
+                    body text not null,
+                    is_noise integer not null default 0,
+                    noise_kind text not null default ''
+                )""")
+                c.execute("insert into messages(conversation_id,external_id,seq,role,body) "
+                          "values('c1','m1',0,'user','existing user fact')")
                 c.commit()
                 r1 = hub_schema.ensure_schema(c)
                 self.assertEqual(r1["version"], hub_schema.SCHEMA_VERSION)

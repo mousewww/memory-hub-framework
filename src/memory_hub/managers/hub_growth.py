@@ -269,7 +269,7 @@ def harvest_all(db) -> dict:
     except Exception:
         pass
     try:
-        import hub_config as cfg
+        from memory_hub import hub_config as cfg
         from pathlib import Path
 
         out = cfg.PROFILES_DIR / "growth_latest.md"

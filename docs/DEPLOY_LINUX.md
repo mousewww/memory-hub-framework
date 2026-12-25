@@ -75,7 +75,7 @@ python3 mh.py backup-check
 
 ```bash
 python3 mh.py review                       # human confirmation queue
-python3 mh.py review -- 1 confirm          # apply a decision (or reject/expire)
+python3 mh.py review --answer 1 confirm          # apply a decision (or reject/expire)
 python3 mh.py critic                       # manager C re-verification
 python3 mh.py profile                      # core_profile + time-windowed recent_focus
 python3 mh.py backup-prune                 # dry-run; add --apply to delete

@@ -38,7 +38,7 @@ include-package-data = true
 where = ["src"]
 
 [tool.setuptools.package-data]
-memory_hub = ["prompts/*.md"]
+"memory_hub.llm" = ["prompts/*.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

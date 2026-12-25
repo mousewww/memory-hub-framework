@@ -46,15 +46,17 @@ def ensure_schema(db, *, commit: bool = True) -> dict:
     before = {r[0] for r in db.execute("select name from sqlite_master where type='table'")}
     prev_version = current_version(db)
 
+    failures = []
     for mod_name, attr in DECLARATIONS:
         try:
             mod = importlib.import_module(mod_name)
             sql = getattr(mod, attr, "")
             if sql:
                 db.executescript(sql)
-        except Exception:
-            # Optional module/helper: never abort the overall bootstrap.
-            pass
+        except Exception as exc:
+            failures.append(f"{mod_name}.{attr}: {type(exc).__name__}: {str(exc)[:200]}")
+    if failures:
+        raise RuntimeError("schema bootstrap failed: " + "; ".join(failures))
 
     # Dynamic schema builders (additive columns/indexes only)
     for mod_name, func_name in (

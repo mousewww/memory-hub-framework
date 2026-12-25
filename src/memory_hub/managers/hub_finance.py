@@ -126,8 +126,6 @@ def _resolve_account(book: dict, account) -> str:
         for a in accounts:
             if a.get("id") == want or a.get("name") == want:
                 return a["id"]
-            if want in (a.get("name") or ""):
-                return a["id"]
     raise ValueError("unknown_account")
 
 
@@ -144,9 +142,9 @@ def _cents(amount_yuan) -> int:
 def record_entry(payload: dict) -> dict:
     """Structured, idempotent write via the ledger's own /api/v1/entries.
 
-    GPT/Agent only supplies structured fields; this function derives a stable
-    requestId so repeating the same entry returns replayed=true instead of
-    creating a duplicate. Never executes shell or arbitrary API calls.
+    Gated by MEMORY_HUB_FINANCE_WRITE=1 with its own Agent token. GPT/Agent only
+    supplies structured fields; a stable requestId makes repeats return
+    replayed=true instead of creating duplicates. No shell or arbitrary API calls.
     """
     if not hub_config.FINANCE_WRITE_ENABLED:
         return {"ok": False, "disabled": True, "error": "finance_write_disabled"}
@@ -157,12 +155,22 @@ def record_entry(payload: dict) -> dict:
         book = _api_get("/api/v1/book", token)
         account_id = _resolve_account(book, payload.get("account"))
         cents = _cents(payload.get("amount_yuan"))
+        etype = str(payload.get("type") or "支出")
+        if etype not in ("支出", "收入", "转账", "借款", "还款", "退款"):
+            return {"ok": False, "error": "bad_type"}
+        category = str(payload.get("category") or "").strip()
+        if not category or len(category) > 40:
+            return {"ok": False, "error": "bad_category"}
+        today = str(book.get("today") or "")
+        date = str(payload.get("date") or today)
+        if not __import__("re").fullmatch(r"\d{4}-\d{2}-\d{2}", date) or (today and date > today):
+            return {"ok": False, "error": "bad_date"}
         entry = {
-            "type": str(payload.get("type") or "支出"),
+            "type": etype,
             "amount": cents,
             "accountId": account_id,
-            "category": str(payload.get("category") or "其他"),
-            "date": str(payload.get("date") or book.get("today") or ""),
+            "category": category,
+            "date": date,
         }
         note = str(payload.get("note") or "").strip()
         if note:

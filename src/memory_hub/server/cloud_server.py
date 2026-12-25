@@ -26,7 +26,24 @@ from memory_hub.server.mcp_server import TOOLS, handle_tool
 from memory_hub.core.fast_read import reader
 from memory_hub.core.hub_facade import DEFAULT_HOT_DB, get_stats, open_db
 
-from memory_hub import hub_config
+from memory_hub import __version__ as SERVER_VERSION, hub_config
+
+SERVER_NAME = "memory-hub"
+SUPPORTED_PROTOCOLS = ("2024-11-05", "2025-03-26", "2025-06-18")
+CORS_ORIGIN = hub_config.env("MEMORY_HUB_CORS_ORIGIN", "")
+
+
+def negotiate_protocol(client_version: str) -> str:
+    """MCP version negotiation: never answer with a version the client doesn't support."""
+    if client_version in SUPPORTED_PROTOCOLS:
+        return client_version
+    return SUPPORTED_PROTOCOLS[0]
+
+
+def safe_error(exc: Exception) -> str:
+    """Log diagnostic detail server-side, never leak SQL/paths/content to clients."""
+    sys.stderr.write(f"[memory-hub] {type(exc).__name__}: {str(exc)[:300]}\n")
+    return "request failed"
 
 DB_PATH = hub_config.DB_PATH
 API_TOKEN = hub_config.TOKEN
@@ -45,7 +62,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
-        self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
+        if CORS_ORIGIN:
+            self.send_header("Access-Control-Allow-Origin", CORS_ORIGIN)
+            self.send_header("Vary", "Origin")
+            self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
         self.end_headers()
         self.wfile.write(body)
 
@@ -66,8 +86,11 @@ class Handler(BaseHTTPRequestHandler):
     def do_OPTIONS(self):
         self.send_response(204)
         self.send_header("Cache-Control", "no-store")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
+        if CORS_ORIGIN:
+            self.send_header("Access-Control-Allow-Origin", CORS_ORIGIN)
+            self.send_header("Vary", "Origin")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
         self.end_headers()
 
     def do_GET(self):
@@ -136,7 +159,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send_json(404, {"error": "Not found"})
             self._send_json(200, {"text": res["content"][0]["text"]})
         except (ValueError, KeyError, TypeError) as e:
-            self._send_json(400, {"error": str(e)})
+            self._send_json(400, {"error": safe_error(e)})
         except Exception:
             traceback.print_exc(file=sys.stderr)
             self._send_json(500, {"error": "internal error"})
@@ -164,7 +187,7 @@ class Handler(BaseHTTPRequestHandler):
                 res = handle_tool(DB_PATH, "memory_save", body)
                 return self._send_json(200, {"ok": True, "text": res["content"][0]["text"]})
             except Exception as e:
-                return self._send_json(400, {"error": str(e)})
+                return self._send_json(400, {"error": safe_error(e)})
 
         if parsed.path == "/mcp":
             req_id = body.get("id")
@@ -174,9 +197,9 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_response(202);self.end_headers();return
                 if method == "initialize":
                     res = {
-                        "protocolVersion": (body.get("params") or {}).get("protocolVersion") or "2024-11-05",
+                        "protocolVersion": negotiate_protocol((body.get("params") or {}).get("protocolVersion") or ""),
                         "capabilities": {"tools": {}},
-                        "serverInfo": {"name": "memory-hub-cloud", "version": "2.0.0"},
+                        "serverInfo": {"name": SERVER_NAME, "version": SERVER_VERSION},
                     }
                 elif method == "ping":
                     res = {}
@@ -189,7 +212,7 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError(f"Unknown method: {method}")
                 return self._send_json(200, {"jsonrpc": "2.0", "id": req_id, "result": res})
             except Exception as e:
-                return self._send_json(200, {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32000, "message": str(e)}})
+                return self._send_json(200, {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32000, "message": safe_error(e)}})
 
         self._send_json(404, {"error": "Not found"})
 

@@ -80,7 +80,12 @@ def _write_owner(rec: dict) -> None:
     os.replace(tmp, _owner_path())
 
 
-def _clear_owner() -> None:
+def _clear_owner(owner: str | None = None) -> None:
+    """Only release our own lease; never remove a successor's owner marker."""
+    if owner is not None:
+        cur = _read_owner()
+        if not cur or cur.get("owner") != owner:
+            return
     _owner_path().unlink(missing_ok=True)
 
 
@@ -181,7 +186,7 @@ def batch_lease(stage: str, ttl_s: int = 3600, owner: str | None = None):
             try:
                 yield Lease(rec)
             finally:
-                _clear_owner()
+                _clear_owner(who)
                 _log(stage, "released", who)
                 hub_obs.emit(obs_db, stage, "lease_released", {"owner": who}, run_id=rid)
     finally:

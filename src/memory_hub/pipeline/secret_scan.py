@@ -54,7 +54,9 @@ def scan(db_path: Path) -> dict:
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--db", type=Path, default=__import__("hub_config").DB_PATH)
+    from memory_hub import hub_config
+
+    parser.add_argument("--db", type=Path, default=hub_config.DB_PATH)
     args = parser.parse_args()
     print(json.dumps(scan(args.db), ensure_ascii=False, indent=2))
 

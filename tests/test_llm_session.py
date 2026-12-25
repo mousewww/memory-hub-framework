@@ -95,10 +95,11 @@ class HostModeTest(unittest.TestCase):
         self.assertTrue(kw["env"].get("OPENCODE_SERVER_PASSWORD"))
 
     def test_child_inherits_server_from_env(self):
-        with mock.patch.dict(os.environ, {
-            "MEMORY_HUB_LLM_SERVER_URL": "http://127.0.0.1:43210",
-            "MEMORY_HUB_LLM_SERVER_PASSWORD": "secret",
-        }):
+        with mock.patch.object(llm_session.os.environ, "get",
+                               side_effect=lambda k, d=None: {
+                                   "MEMORY_HUB_LLM_SERVER_URL": "http://127.0.0.1:43210",
+                                   "MEMORY_HUB_LLM_SERVER_PASSWORD": "secret",
+                               }.get(k, d)):
             h = llm_session.current_host()
             self.assertEqual(h.extra_args, ["--server", "http://127.0.0.1:43210"])
             self.assertEqual(h.env["OPENCODE_SERVER_PASSWORD"], "secret")

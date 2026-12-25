@@ -23,10 +23,10 @@ class BudgetTest(unittest.TestCase):
                 budget.record(c, "l2", "m1", 120)
                 budget.record(c, "l2", "m1", 80)
                 self.assertEqual(budget.used_today(c, "l2"), 2)
-                with mock.patch.dict("os.environ", {"MEMORY_HUB_LLM_BUDGET_L2": "2"}):
+                with mock.patch.object(budget, "role_limit", side_effect=lambda r: 2 if r == "l2" else 0):
                     self.assertFalse(budget.allow(c, "l2"))
                     self.assertEqual(budget.usage_report(c)["roles"][0]["limit"], 2)
-                with mock.patch.dict("os.environ", {"MEMORY_HUB_LLM_BUDGET_L2": "3"}):
+                with mock.patch.object(budget, "role_limit", side_effect=lambda r: 3 if r == "l2" else 0):
                     self.assertTrue(budget.allow(c, "l2"))
             finally:
                 c.close()
@@ -72,7 +72,7 @@ class BudgetTest(unittest.TestCase):
             finally:
                 c.close()
             with mock.patch.object(hub_config, "DB_PATH", dbp), \
-                 mock.patch.dict("os.environ", {"MEMORY_HUB_LLM_BUDGET_CRITIC": "1"}):
+                 mock.patch.object(budget, "role_limit", side_effect=lambda r: 1 if r == "critic" else 0):
                 llm = {"backend": "api", "base": "https://example.test/v1", "key": "k",
                        "model": "m1", "role": "critic"}
                 with self.assertRaises(RuntimeError) as ctx:

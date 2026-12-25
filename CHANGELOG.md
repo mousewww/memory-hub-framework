@@ -18,7 +18,21 @@ First open-source-ready release of the framework (no user content or credentials
 - On-demand LLM host (`llm_session`) plus direct API backend with stable `x-opencode-session`; opencode CLI kept as fallback.
 - Optional read-only finance bridge and structured idempotent ledger write bridge (both disabled by default).
 - Deployment adapters: systemd + Windows Task Scheduler, reversible cloud cutover script, backup pruning with dry-run and manifest.
-- 107 offline unit/regression tests, architecture/business/runtime diagrams (SVG/HTML/Mermaid).
+- Offline unit/regression tests and Mermaid architecture/business/runtime diagrams.
 
 ### Notes
 - Ships no user data, database, API keys or personal vocabulary.
+
+## [Unreleased]
+
+### Fixed (from external code review)
+- `secret-scan` and `growth` CLI commands after package reorganization (`hub_config` import paths).
+- Wheel now ships all 4 role prompt files under `memory_hub/llm/prompts/`; added the missing 3 role cards.
+- `hub_ingest.migrate` string comparison (`is not` → `<>`).
+- HTTP/stdio MCP error responses no longer echo raw exception text; CORS origin is opt-in via `MEMORY_HUB_CORS_ORIGIN`.
+- MCP `initialize` negotiates protocol version; `serverInfo.version` unified with package version `0.1.0`.
+- `hub_schema.ensure_schema` raises on critical DDL failure instead of silently writing `schema_meta.version`.
+- Finance write bridge uses exact account matching and validates type/category/date.
+- `MEMORY_HUB_ALLOWED_SOURCES` now controls `hub_ingest.ALLOWED`; coordinator only clears its own lease marker.
+- Documentation consistency (tool counts, test counts, `review --answer`, Mermaid-only diagrams).
+- CI now runs CLI smoke checks and verifies prompt files inside the built wheel.

@@ -26,7 +26,7 @@ Embedding 为可选项，不配置时检索退回纯关键词通道。`MEMORY_HU
 系统不把 AI 的推测伪装成用户事实：用户回「对啊 / 就是这样」时，`hub_review.py` 记录 **user_endorsements**（助手原话 + 用户原话 + 强度），并进入 `pending_confirmations`；低置信事件与状态冲突也会入队。
 
 - `python mh.py review --collect [--notify]`：收集信号、输出清单到 `profiles/review_latest.md`；
-- `python mh.py review -- 1 confirm`（或 `reject` / `expire`）：走统一写回器 `hub_writeback.py`——画像级确认写 `memory_states(profile.verified_change)` + `state_change_log`，驳回记 `profile_impacts(rejected)`；低置信事件确认升级 `event_index.confidence`；背书确认后以带出处的「用户确认过的推断」注入相关查询；
+- `python mh.py review --answer 1 confirm`（或 `reject` / `expire`）：走统一写回器 `hub_writeback.py`——画像级确认写 `memory_states(profile.verified_change)` + `state_change_log`，驳回记 `profile_impacts(rejected)`；低置信事件确认升级 `event_index.confidence`；背书确认后以带出处的「用户确认过的推断」注入相关查询；
 - 过期条目自动忽略（默认 14 天），MCP `memory_review` 供 Agent 协助确认。
 
 ## 零打扰成长层

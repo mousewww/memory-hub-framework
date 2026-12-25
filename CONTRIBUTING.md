@@ -20,7 +20,7 @@ No database, credentials or personal memory content should ever be committed.
 
 - `src/memory_hub/` — Python package (config, schema, engine, MCP, CLI, pipeline, adapters)
 - `tests/` — offline unit/regression tests using throw-away SQLite databases
-- `docs/` — architecture, business and runtime diagrams (HTML/SVG/Mermaid)
+- `docs/` — architecture, business and runtime diagrams (Mermaid)
 - `deploy/` — systemd, Windows Task Scheduler and cloud cutover templates
 - `examples/` — client configuration snippets
 

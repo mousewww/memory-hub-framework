@@ -17,7 +17,7 @@ ships **no user content, credentials, or personal vocabulary**.
   dual-provenance endorsements + human confirmation write-back
 - Three managers, two profile layers, zero-effort growth, single-owner lease,
   unified `run_id` observability
-- 17 MCP tools · 113 offline tests · MIT license
+- 17 MCP tools · offline unit & regression tests · MIT license
 
 ## 5-minute Quickstart
 

@@ -5,7 +5,7 @@ from pathlib import Path
 from memory_hub.core.hub_noise import classify_noise, ensure_noise_columns
 ROOT=hub_config.BASE_DIR
 DB=hub_config.DB_PATH
-ALLOWED={'chatgpt','codex','workbuddy','dsh','qoder','opencode'}
+ALLOWED=set(hub_config.ALLOWED_SOURCES)
 SCHEMA="""
 CREATE TABLE IF NOT EXISTS hub_receipts(batch TEXT PRIMARY KEY,parent TEXT,arrived REAL,stats TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS hub_versions(cid TEXT,mid TEXT,rev TEXT,role TEXT,body TEXT,source_time REAL,batch TEXT,seen_at REAL,review TEXT,PRIMARY KEY(cid,mid,rev));
@@ -59,7 +59,7 @@ def migrate(path=DB):
             db.execute('begin immediate')
             ids=list(db.execute("""select c.id from conversations c left join l2_digests d on c.id=d.conversation_id
                 where c.source!='manual' and (d.conversation_id is null or
-                      (d.distill_mode<>'llm' and d.source_hash is not c.content_hash))"""))
+                      (d.distill_mode<>'llm' and d.source_hash <> c.content_hash))"""))
             for row in ids:refresh(db,row[0])
             print('refreshed stale digests',len(ids))
 def valid_id(v):

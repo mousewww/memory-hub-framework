@@ -30,7 +30,26 @@ jobs:
             echo "Possible API key found" >&2
             exit 1
           fi
-      - name: Package install smoke test
+      - name: Package install & CLI smoke test
         run: |
           python -m pip install --no-deps -e .
-          memory-hub --help
+          memory-hub --help >/dev/null
+          memory-hub --init >/dev/null
+          memory-hub migrate >/dev/null
+          memory-hub stats >/dev/null
+          memory-hub secret-scan >/dev/null
+          memory-hub growth >/dev/null
+          memory-hub review >/dev/null
+          memory-hub backup-prune >/dev/null
+          python examples/quickstart.py >/dev/null
+      - name: Wheel resource check
+        run: |
+          python -m pip wheel --no-deps -w /tmp/mh-wheel .
+          python - <<'PY'
+          import glob, zipfile
+          w = glob.glob('/tmp/mh-wheel/*.whl')[0]
+          with zipfile.ZipFile(w) as z:
+              md = [n for n in z.namelist() if n.endswith('.md') and 'prompts/' in n]
+          assert len(md) == 4, f'expected 4 prompt files in wheel, got {md}'
+          print('wheel prompts:', md)
+          PY

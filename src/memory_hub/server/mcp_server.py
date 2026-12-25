@@ -667,10 +667,13 @@ def main():
         method = msg.get("method")
         try:
             if method == "initialize":
+                from memory_hub import __version__ as SERVER_VERSION
+                from memory_hub.server.cloud_server import negotiate_protocol
+
                 res = {
-                    "protocolVersion": (msg.get("params") or {}).get("protocolVersion") or "2024-11-05",
+                    "protocolVersion": negotiate_protocol((msg.get("params") or {}).get("protocolVersion") or ""),
                     "capabilities": {"tools": {}},
-                    "serverInfo": {"name": "memory-hub", "version": "1.0.0"},
+                    "serverInfo": {"name": "memory-hub", "version": SERVER_VERSION},
                 }
             elif method == "ping":
                 res = {}
@@ -683,7 +686,8 @@ def main():
                 raise ValueError(f"Unknown method: {method}")
             send({"jsonrpc": "2.0", "id": req_id, "result": res})
         except Exception as e:
-            send({"jsonrpc": "2.0", "id": req_id, "error": {"code": -32000, "message": str(e)}})
+            sys.stderr.write(f"[memory-hub] {type(e).__name__}: {str(e)[:300]}\n")
+            send({"jsonrpc": "2.0", "id": req_id, "error": {"code": -32000, "message": "request failed"}})
 
 
 if __name__ == "__main__":

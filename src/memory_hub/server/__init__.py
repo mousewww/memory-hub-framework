@@ -1,0 +1,1 @@
+"""Memory Hub server domain."""

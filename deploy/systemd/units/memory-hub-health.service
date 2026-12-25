@@ -1,0 +1,8 @@
+[Unit]
+Description=Memory Hub health probe
+
+[Service]
+Type=oneshot
+WorkingDirectory=@MEMORY_HUB_ROOT@
+EnvironmentFile=@MEMORY_HUB_ROOT@/.env
+ExecStart=/usr/bin/python3 @MEMORY_HUB_ROOT@/mh.py health

@@ -1,0 +1,10 @@
+[Unit]
+Description=Memory Hub SQLite consistent daily backup
+
+[Service]
+Type=oneshot
+WorkingDirectory=@MEMORY_HUB_ROOT@
+EnvironmentFile=@MEMORY_HUB_ROOT@/.env
+ExecStart=/usr/bin/python3 @MEMORY_HUB_ROOT@/mh.py backup
+UMask=0077
+Nice=10

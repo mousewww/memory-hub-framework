@@ -1,0 +1,1 @@
+"""Memory Hub events domain."""

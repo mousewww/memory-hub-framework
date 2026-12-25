@@ -1,0 +1,10 @@
+[Unit]
+Description=Memory Hub L2 vector index refresh
+
+[Service]
+Type=oneshot
+WorkingDirectory=@MEMORY_HUB_ROOT@
+EnvironmentFile=@MEMORY_HUB_ROOT@/.env
+ExecStart=/usr/bin/python3 @MEMORY_HUB_ROOT@/mh.py embed
+Nice=15
+TimeoutStartSec=600

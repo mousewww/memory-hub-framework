@@ -1,0 +1,75 @@
+flowchart TB
+    subgraph Startup["① 启动时需要的服务与角色"]
+        HUB["必需 · memory-hub.service :8765 (52.6MB)<br/>HTTP + MCP + 6 个 timer + hot-memory.db"]
+        OPC1["新架构 · 按需 LLM 宿主（默认 batch）<br/>批次开始起临时 opencode serve，opencode run --server 复用<br/>批次结束/空闲超时自动关闭；失败退到 --standalone"]
+        OPC2["旧常驻服务 · 改造后可停用<br/>:49374 (542MB) 与 :4096 (93MB)<br/>仅 daemon 兼容模式仍连 :49374"]
+        CFG["配置与可选通道<br/>distill.md · opencode.json · embed.env · MEMORY_HUB_LLM_HOST_MODE"]
+    end
+
+    subgraph Update["② 一批记忆进来之后怎么更新"]
+        U1["源快照 / 增量到达<br/>sync 10m · SSH 中继 · 导入"]
+        U2{"内容哈希有变化?"}
+        U3["事务写入 L3 原文<br/>冲突留痕 hub_versions"]
+        U4["噪声分类 + rule 占位摘要"]
+        U5["auto 3h 检测积压<br/>文件锁 / 低内存跳过"]
+        U6{">40k 字符?"}
+        U7["分段 + 检查点续跑"]
+        U8["全文一次"]
+        U9["opencode run --agent distill<br/>免费限额 → 回退 + 600s 冷却"]
+        U10{"引文逐字校验?"}
+        U11["写 l2_digests（manual 保护）"]
+        U12["事件抽取 → 四重校验<br/>引文 / user-only / row_ids / 时间"]
+        U13["写 event_index + event_conv_state"]
+        U14["状态与 L0 画像更新<br/>memory_states + 新版历史"]
+        U15["金字塔 10m · 向量 30m · 缓存失效"]
+        U16["每日备份 03:10 + 恢复演练 + 质检"]
+
+        U1 --> U2
+        U2 -->|否| SKIP["跳过"]
+        U2 -->|是| U3 --> U4 --> U5
+        U5 --> U6
+        U6 -->|是| U7 --> U9
+        U6 -->|否| U8 --> U9
+        U9 --> U10
+        U10 -->|通过| U11 --> U14
+        U10 -->|不通过| DROP["丢弃"]
+        U5 --> U12 --> U13 --> U14
+        U14 --> U15 --> U16
+    end
+
+    subgraph Query["③ 提问时怎么调用记忆提升回答质量"]
+        Q1["用户 / Agent 提问"]
+        Q2["Bearer 鉴权 → POST /mcp<br/>15 个工具意图分流"]
+        Q3["查询归一化 + 反馈规则<br/>同义词 / 别名 / good 提权 / bad 降权"]
+        Q4["分层召回<br/>L0 画像 → L1 → L2 → 事件 → L3 原文"]
+        Q5["关键词主通道<br/>FTS5 bm25 + trigram/LIKE + event_ts 过滤"]
+        Q6{"关键词候选 <3?"}
+        Q7["可选向量弱通道 + RRF"]
+        Q8["噪声与权限过滤"]
+        Q9["组装低 token 关键上下文<br/>结论 + 已确认答案 + 逐字引文 + 时间戳"]
+        Q10["Agent / 用户生成回答"]
+        Q11["反馈 good/bad 或写入新结论<br/>retrieval_feedback"]
+
+        Q1 --> Q2 --> Q3 --> Q4 --> Q5 --> Q6
+        Q6 -->|是| Q7 --> Q8
+        Q6 -->|否| Q8
+        Q8 --> Q9 --> Q10 --> Q11
+    end
+
+    OPC1 -. "批次内临时宿主" .-> U9
+    U16 -. "新事实可检索" .-> Q4
+    Q11 -. "反馈 / 新结论回到更新流程" .-> U5
+    HUB -. "提供" .-> Q2
+
+    classDef must fill:#e8f1ff,stroke:#9ec2f5,color:#1d4d9c;
+    classDef llm fill:#ffeddc,stroke:#f0bd8e,color:#a85b00;
+    classDef opt fill:#eef2f7,stroke:#cbd6e4,color:#4c6485;
+    classDef upd fill:#e6dfff,stroke:#d7ccf6,color:#5433a1;
+    classDef qry fill:#ffe1dc,stroke:#f2ccc6,color:#a83b2c;
+    classDef ok fill:#eefaf3,stroke:#a9d9bd,color:#1c623d;
+    class HUB must;
+    class OPC1 llm;
+    class OPC2,CFG opt;
+    class Update upd;
+    class Query qry;
+    class U11,U13,Q11 ok;

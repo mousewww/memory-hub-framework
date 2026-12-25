@@ -1,0 +1,268 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 1440 1450" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Memory Hub 运行时流程图">
+    <defs>
+      <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+        <path d="M0,0 L10,5 L0,10 z" fill="#7a8fa9"/>
+      </marker>
+      <marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+        <path d="M0,0 L10,5 L0,10 z" fill="#2f6feb"/>
+      </marker>
+      <marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+        <path d="M0,0 L10,5 L0,10 z" fill="#1c9a6a"/>
+      </marker>
+      <filter id="sh" x="-5%" y="-5%" width="110%" height="115%">
+        <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#152238" flood-opacity="0.06"/>
+      </filter>
+    </defs>
+    <rect width="1440" height="1450" fill="#fff"/>
+
+    <!-- ==================== SECTION 1: STARTUP ==================== -->
+    <rect x="24" y="18" width="1392" height="256" rx="14" fill="#f8fbff" stroke="#cbd9ee" stroke-width="1.4" filter="url(#sh)"/>
+    <rect x="24" y="18" width="1392" height="36" rx="14" fill="#dbe8ff"/>
+    <text x="44" y="42" font-size="14" font-weight="700" fill="#1d4d9c">① 启动时需要的服务与实际角色</text>
+    <text x="1396" y="42" text-anchor="end" font-size="11" fill="#3f66a1">实测内存 / 端口</text>
+
+    <g font-size="11.5">
+      <rect x="42" y="66" width="328" height="190" rx="10" fill="#fff" stroke="#9ec2f5" stroke-width="1.6"/>
+      <rect x="42" y="66" width="328" height="26" rx="10" fill="#e8f1ff"/>
+      <text x="58" y="84" font-size="12" font-weight="700" fill="#1d4d9c">必需 · Memory Hub 本体</text>
+      <text x="58" y="114" font-weight="700" fill="#21416d">memory-hub.service（:8765，52.6MB）</text>
+      <text x="58" y="136" fill="#5b6b82">HTTP + MCP 服务，Bearer 鉴权，唯一常驻进程</text>
+      <text x="58" y="158" fill="#5b6b82">6 个 timer：sync 10m / tree 10m / embed 30m</text>
+      <text x="58" y="176" fill="#5b6b82">health 30m / backup 每日 / auto 3h</text>
+      <text x="58" y="202" fill="#5b6b82">数据：hot-memory.db（单文件 SQLite WAL）</text>
+      <text x="58" y="228" font-size="11" fill="#2f6feb">→ 回答、检索、写入都靠它</text>
+
+      <rect x="386" y="66" width="328" height="190" rx="10" fill="#fff" stroke="#9ad8b5" stroke-width="1.6"/>
+      <rect x="386" y="66" width="328" height="26" rx="10" fill="#e3f2e8"/>
+      <text x="402" y="84" font-size="12" font-weight="700" fill="#1c623d">新架构 · 按需 LLM 宿主（默认 batch）</text>
+      <text x="402" y="114" font-weight="700" fill="#2c6145">批次开始才起临时 opencode serve</text>
+      <text x="402" y="136" fill="#5b876d">opencode run --server 临时地址，复用同一实例</text>
+      <text x="402" y="158" fill="#5b876d">批次结束 / 空闲超时 → 自动关掉</text>
+      <text x="402" y="176" fill="#5b876d">启动失败自动退到 --standalone（用完即走）</text>
+      <text x="402" y="202" fill="#5b876d">src/llm_session.py + MEMORY_HUB_LLM_HOST_MODE</text>
+      <text x="402" y="228" font-size="11" fill="#1c9a6a">→ 不干活时不占那几百 MB</text>
+
+      <rect x="730" y="66" width="328" height="190" rx="10" fill="#fff" stroke="#cbd6e4" stroke-width="1.4" stroke-dasharray="5 3"/>
+      <rect x="730" y="66" width="328" height="26" rx="10" fill="#eef2f7"/>
+      <text x="746" y="84" font-size="12" font-weight="700" fill="#4c6485">旧常驻服务 · 改造后可停用</text>
+      <text x="746" y="114" font-weight="700" fill="#2b4263">:49374（542MB）/ :4096（93MB）</text>
+      <text x="746" y="136" fill="#62748c">:49374 由 ~/.local/state/opencode/service.json 发现</text>
+      <text x="746" y="158" fill="#62748c">旧行为靠它；batch / standalone 模式都不再需要</text>
+      <text x="746" y="176" fill="#62748c">:4096 是独立本地 API，供远端/桌面工具</text>
+      <text x="746" y="202" fill="#62748c">仅限 daemon 兼容模式才连 :49374</text>
+      <text x="746" y="228" font-size="11" fill="#7a8ca5">→ 云服务暂不动，先切框架</text>
+
+      <rect x="1074" y="66" width="318" height="190" rx="10" fill="#fff" stroke="#c4dfcd" stroke-width="1.4"/>
+      <rect x="1074" y="66" width="318" height="26" rx="10" fill="#e3f2e8"/>
+      <text x="1090" y="84" font-size="12" font-weight="700" fill="#1c623d">配置与可选通道</text>
+      <text x="1090" y="114" font-weight="700" fill="#2c6145">distill.md · opencode.json · embed.env</text>
+      <text x="1090" y="136" fill="#5b876d">distill agent：无工具、只输出 JSON</text>
+      <text x="1090" y="158" fill="#5b876d">opencode.json：small_model 用于标题</text>
+      <text x="1090" y="176" fill="#5b876d">蒸馏时按需起短命 opencode run 进程</text>
+      <text x="1090" y="202" fill="#5b876d">embedding 可选：无 key 退回纯关键词</text>
+      <text x="1090" y="228" font-size="11" fill="#1c9a6a">→ 决定「怎么抽、抽多好」</text>
+    </g>
+    <!-- arrow from opencode service card to section 2 -->
+    <path d="M 550 256 L 550 274 L 360 274 L 360 284" fill="none" stroke="#d9903b" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#a)"/>
+    <text x="455" y="269" text-anchor="middle" font-size="10.5" fill="#1c9a6a">批次内按需起临时服务</text>
+
+    <!-- ==================== SECTION 2: INGEST / UPDATE ==================== -->
+    <rect x="24" y="284" width="1392" height="594" rx="14" fill="#f3f0ff" stroke="#d7ccf6" stroke-width="1.4" filter="url(#sh)"/>
+    <rect x="24" y="284" width="1392" height="36" rx="14" fill="#e6dfff"/>
+    <text x="44" y="308" font-size="14" font-weight="700" fill="#5433a1">② 一批记忆进来之后，系统怎么更新</text>
+    <text x="1396" y="308" text-anchor="end" font-size="11" fill="#6c52ab">增量 · 事务 · 可恢复</text>
+
+    <!-- Row A -->
+    <rect x="44" y="334" width="230" height="72" rx="10" fill="#fff" stroke="#dcd2f6"/>
+    <text x="159" y="358" text-anchor="middle" font-size="12" font-weight="700" fill="#422e7a">源快照 / 增量消息到达</text>
+    <text x="159" y="378" text-anchor="middle" font-size="10.8" fill="#6b5a96">sync timer 10m · SSH 中继 · 导入</text>
+    <text x="159" y="394" text-anchor="middle" font-size="10.8" fill="#6b5a96">flock 防重入</text>
+    <line x1="276" y1="370" x2="304" y2="370" stroke="#7a8fa9" stroke-width="2" marker-end="url(#a)"/>
+
+    <polygon points="372,332 432,370 372,408 312,370" fill="#fff8e6" stroke="#e0b45f" stroke-width="1.5"/>
+    <text x="372" y="366" text-anchor="middle" font-size="10.8" font-weight="700" fill="#8a5300">内容哈希</text>
+    <text x="372" y="381" text-anchor="middle" font-size="10.8" font-weight="700" fill="#8a5300">有变化？</text>
+    <line x1="312" y1="370" x2="290" y2="370" stroke="#7a8fa9" stroke-width="1.6"/>
+    <text x="285" y="352" text-anchor="middle" font-size="10" fill="#9b6b2b">否→跳过</text>
+    <line x1="432" y1="370" x2="460" y2="370" stroke="#7a8fa9" stroke-width="2" marker-end="url(#a)"/>
+    <text x="446" y="356" text-anchor="middle" font-size="10" fill="#1c9a6a">是</text>
+
+    <rect x="462" y="334" width="286" height="72" rx="10" fill="#fff" stroke="#dcd2f6"/>
+    <text x="605" y="358" text-anchor="middle" font-size="12" font-weight="700" fill="#422e7a">事务写入 L3 原文</text>
+    <text x="605" y="378" text-anchor="middle" font-size="10.8" fill="#6b5a96">messages / conversations，冲突进 hub_versions</text>
+    <text x="605" y="394" text-anchor="middle" font-size="10.8" fill="#6b5a96">省略不推断删除，版本留痕</text>
+    <line x1="750" y1="370" x2="778" y2="370" stroke="#7a8fa9" stroke-width="2" marker-end="url(#a)"/>
+
+    <rect x="780" y="334" width="286" height="72" rx="10" fill="#fff" stroke="#dcd2f6"/>
+    <text x="923" y="358" text-anchor="middle" font-size="12" font-weight="700" fill="#422e7a">噪声分类 + 占位摘要</text>
+    <text x="923" y="378" text-anchor="middle" font-size="10.8" fill="#6b5a96">系统提示/工具流水标 is_noise，原文不删</text>
+    <text x="923" y="394" text-anchor="middle" font-size="10.8" fill="#6b5a96">新会话先落 rule/extract-v2 占位</text>
+    <line x1="1068" y1="370" x2="1096" y2="370" stroke="#7a8fa9" stroke-width="2" marker-end="url(#a)"/>
+
+    <rect x="1098" y="334" width="302" height="72" rx="10" fill="#fff" stroke="#dcd2f6"/>
+    <text x="1249" y="358" text-anchor="middle" font-size="12" font-weight="700" fill="#422e7a">自动运维检测积压</text>
+    <text x="1249" y="378" text-anchor="middle" font-size="10.8" fill="#6b5a96">auto timer 3h：L2 非新鲜 / 事件缺或源哈希变</text>
+    <text x="1249" y="394" text-anchor="middle" font-size="10.8" fill="#6b5a96">文件锁 + 低内存跳过 + 限额批次</text>
+
+    <!-- split to two branches -->
+    <path d="M 1249 406 L 1249 430 L 370 430 L 370 456" fill="none" stroke="#7a8fa9" stroke-width="2" marker-end="url(#a)"/>
+    <path d="M 1249 430 L 1055 430 L 1055 456" fill="none" stroke="#7a8fa9" stroke-width="2" marker-end="url(#a)"/>
+    <text x="690" y="424" text-anchor="middle" font-size="10.5" font-weight="700" fill="#5433a1">分支 A：L2 蒸馏</text>
+    <text x="1150" y="424" text-anchor="middle" font-size="10.5" font-weight="700" fill="#5433a1">分支 B：事件抽取</text>
+
+    <!-- Branch A -->
+    <rect x="44" y="458" width="624" height="190" rx="11" fill="#fff" stroke="#dcd2f6"/>
+    <text x="62" y="480" font-size="12" font-weight="700" fill="#422e7a">A · L2 摘要蒸馏（全文，无抽样）</text>
+
+    <polygon points="120,514 176,552 120,590 64,552" fill="#fff8e6" stroke="#e0b45f" stroke-width="1.5"/>
+    <text x="120" y="548" text-anchor="middle" font-size="10.3" font-weight="700" fill="#8a5300">&gt;40k 字符？</text>
+    <text x="120" y="562" text-anchor="middle" font-size="10.3" font-weight="700" fill="#8a5300">长文本</text>
+
+    <path d="M 176 552 L 190 552 L 190 524 L 198 524" fill="none" stroke="#7a8fa9" stroke-width="1.8" marker-end="url(#a)"/>
+    <text x="186" y="512" text-anchor="middle" font-size="9.8" fill="#8a5300">是</text>
+    <rect x="200" y="498" width="130" height="50" rx="8" fill="#faf7ff" stroke="#d8caf5"/>
+    <text x="265" y="520" text-anchor="middle" font-size="10.5" font-weight="700" fill="#5433a1">分段 + 断点续跑</text>
+    <text x="265" y="537" text-anchor="middle" font-size="9.6" fill="#6b5a96">40k/段，落检查点表</text>
+
+    <path d="M 176 552 L 190 552 L 190 590 L 198 590" fill="none" stroke="#7a8fa9" stroke-width="1.8" marker-end="url(#a)"/>
+    <text x="186" y="610" text-anchor="middle" font-size="9.8" fill="#8a5300">否</text>
+    <rect x="200" y="566" width="130" height="48" rx="8" fill="#faf7ff" stroke="#d8caf5"/>
+    <text x="265" y="594" text-anchor="middle" font-size="10.5" font-weight="700" fill="#5433a1">全文一次</text>
+
+    <path d="M 330 523 L 340 523 L 340 552 L 348 552" fill="none" stroke="#7a8fa9" stroke-width="1.8" marker-end="url(#a)"/>
+    <path d="M 330 590 L 340 590 L 340 552" fill="none" stroke="#7a8fa9" stroke-width="1.8"/>
+    <rect x="350" y="520" width="150" height="64" rx="8" fill="#fff8ec" stroke="#e8c78e"/>
+    <text x="425" y="542" text-anchor="middle" font-size="10.4" font-weight="700" fill="#a85b00">opencode run</text>
+    <text x="425" y="558" text-anchor="middle" font-size="10" font-weight="700" fill="#a85b00">--agent distill</text>
+    <text x="425" y="574" text-anchor="middle" font-size="9.4" fill="#9b6b2b">连临时服务（batch）</text>
+
+    <line x1="502" y1="552" x2="516" y2="552" stroke="#7a8fa9" stroke-width="2" marker-end="url(#a)"/>
+    <rect x="518" y="520" width="134" height="64" rx="8" fill="#eefaf3" stroke="#a9d9bd"/>
+    <text x="585" y="542" text-anchor="middle" font-size="10.4" font-weight="700" fill="#1c623d">引文逐字校验</text>
+    <text x="585" y="560" text-anchor="middle" font-size="10" font-weight="700" fill="#1c623d">通过 → 写 L2</text>
+    <text x="585" y="575" text-anchor="middle" font-size="9.3" fill="#4c7d5f">manual 永不覆盖</text>
+
+    <rect x="62" y="610" width="590" height="28" rx="6" fill="#faf7ff" stroke="#d8caf5" stroke-dasharray="4 3"/>
+    <text x="357" y="628" text-anchor="middle" font-size="10.2" fill="#5b4a85">不通过→丢弃；免费档限额自动回退付费 + 600s 冷却后重探</text>
+
+    <!-- Branch B -->
+    <rect x="684" y="458" width="716" height="190" rx="11" fill="#fff" stroke="#dcd2f6"/>
+    <text x="702" y="480" font-size="12" font-weight="700" fill="#422e7a">B · 事件与事实抽取（逐条强校验）</text>
+    <rect x="702" y="496" width="206" height="62" rx="8" fill="#faf7ff" stroke="#d8caf5"/>
+    <text x="805" y="520" text-anchor="middle" font-size="11" font-weight="700" fill="#5433a1">全文 / 分块抽取</text>
+    <text x="805" y="538" text-anchor="middle" font-size="10" fill="#6b5a96">按 EVENT_SYSTEM 输出候选事件</text>
+    <line x1="910" y1="527" x2="932" y2="527" stroke="#7a8fa9" stroke-width="2" marker-end="url(#a)"/>
+    <rect x="934" y="496" width="270" height="62" rx="8" fill="#fff8ec" stroke="#e8c78e"/>
+    <text x="1069" y="518" text-anchor="middle" font-size="11" font-weight="700" fill="#a85b00">入库四重校验</text>
+    <text x="1069" y="536" text-anchor="middle" font-size="10" fill="#9b6b2b">逐字引文 · user-only · row_ids 收窄 · 时间落地</text>
+    <line x1="1206" y1="527" x2="1226" y2="527" stroke="#7a8fa9" stroke-width="2" marker-end="url(#a)"/>
+    <rect x="1228" y="496" width="152" height="62" rx="8" fill="#eefaf3" stroke="#a9d9bd"/>
+    <text x="1304" y="520" text-anchor="middle" font-size="11" font-weight="700" fill="#1c623d">写 event_index</text>
+    <text x="1304" y="538" text-anchor="middle" font-size="10" fill="#4c7d5f">+ event_conv_state</text>
+    <rect x="702" y="572" width="678" height="58" rx="8" fill="#faf7ff" stroke="#d8caf5" stroke-dasharray="4 3"/>
+    <text x="1041" y="596" text-anchor="middle" font-size="10.8" fill="#5b4a85">不合法事件直接丢弃，绝不把 AI 分析写成用户事实；0 事件会话记入 event_attempts 避免反复空转</text>
+    <text x="1041" y="616" text-anchor="middle" font-size="10.3" fill="#5433a1">三层时间语义：stated_at（证据时间）/ event_ts（发生时间）/ created_at（入库时间）</text>
+
+    <!-- merge row -->
+    <path d="M 585 648 L 585 686 L 720 686 L 720 704" fill="none" stroke="#7a8fa9" stroke-width="2" marker-end="url(#a)"/>
+    <path d="M 1304 630 L 1304 686 L 720 686" fill="none" stroke="#7a8fa9" stroke-width="2"/>
+    <rect x="44" y="706" width="420" height="76" rx="10" fill="#fff" stroke="#dcd2f6"/>
+    <text x="254" y="730" text-anchor="middle" font-size="12" font-weight="700" fill="#422e7a">状态与长期画像更新</text>
+    <text x="254" y="750" text-anchor="middle" font-size="10.8" fill="#6b5a96">基于已校验事件识别入职/离职/迁移等变更</text>
+    <text x="254" y="768" text-anchor="middle" font-size="10.8" fill="#6b5a96">分级：流水不改画像；近期关注带时效；重大变动写新版 L0</text>
+    <line x1="466" y1="744" x2="492" y2="744" stroke="#7a8fa9" stroke-width="2" marker-end="url(#a)"/>
+
+    <rect x="494" y="706" width="424" height="76" rx="10" fill="#fff" stroke="#dcd2f6"/>
+    <text x="706" y="730" text-anchor="middle" font-size="12" font-weight="700" fill="#422e7a">索引与派生层刷新</text>
+    <text x="706" y="750" text-anchor="middle" font-size="10.8" fill="#6b5a96">memory_tree 10m：领域→主题→叶子金字塔</text>
+    <text x="706" y="768" text-anchor="middle" font-size="10.8" fill="#6b5a96">embed_index 30m（可选向量）+ 查询向量缓存失效</text>
+    <line x1="920" y1="744" x2="946" y2="744" stroke="#7a8fa9" stroke-width="2" marker-end="url(#a)"/>
+
+    <rect x="948" y="706" width="452" height="76" rx="10" fill="#fff" stroke="#dcd2f6"/>
+    <text x="1174" y="730" text-anchor="middle" font-size="12" font-weight="700" fill="#422e7a">一致性保障</text>
+    <text x="1174" y="750" text-anchor="middle" font-size="10.8" fill="#6b5a96">每日 03:10 备份 + 恢复演练 + 凭证模式扫描</text>
+    <text x="1174" y="768" text-anchor="middle" font-size="10.8" fill="#6b5a96">每周 L2 质检 · 健康探针 · 积压告警与重试</text>
+
+    <text x="44" y="822" font-size="11" fill="#6c52ab">画像级改动拿不准 → 管理员C回原对话复核；高确信裁定，仍不清楚则推送给你核对</text>
+    <text x="1396" y="822" text-anchor="end" font-size="11" fill="#6c52ab">全过程可中断续跑、可回溯出处</text>
+
+    <!-- ==================== SECTION 3: QUERY / ANSWER ==================== -->
+    <rect x="24" y="898" width="1392" height="528" rx="14" fill="#fff2f0" stroke="#f2ccc6" stroke-width="1.4" filter="url(#sh)"/>
+    <rect x="24" y="898" width="1392" height="36" rx="14" fill="#ffe1dc"/>
+    <text x="44" y="922" font-size="14" font-weight="700" fill="#a83b2c">③ 提出问题时，系统怎么调用记忆来提升回答质量</text>
+    <text x="1396" y="922" text-anchor="end" font-size="11" fill="#b35a4d">20–120ms 返回关键上下文</text>
+
+    <!-- Row A -->
+    <rect x="44" y="948" width="266" height="72" rx="10" fill="#fff" stroke="#f3d8d3"/>
+    <text x="177" y="972" text-anchor="middle" font-size="12" font-weight="700" fill="#7c3328">用户 / Agent 提问</text>
+    <text x="177" y="992" text-anchor="middle" font-size="10.8" fill="#8b5a51">「我上一份工作什么时候离职？」</text>
+    <text x="177" y="1008" text-anchor="middle" font-size="10.8" fill="#8b5a51">「之前关于 X 决定了什么？」</text>
+    <line x1="312" y1="984" x2="338" y2="984" stroke="#7a8fa9" stroke-width="2" marker-end="url(#a)"/>
+
+    <rect x="340" y="948" width="252" height="72" rx="10" fill="#fff" stroke="#f3d8d3"/>
+    <text x="466" y="972" text-anchor="middle" font-size="12" font-weight="700" fill="#7c3328">鉴权 + MCP 工具分流</text>
+    <text x="466" y="992" text-anchor="middle" font-size="10.8" fill="#8b5a51">Bearer → POST /mcp（15 个工具）</text>
+    <text x="466" y="1008" text-anchor="middle" font-size="10.8" fill="#8b5a51">画像 / 事件 / 原文 / 金字塔 / 状态</text>
+    <line x1="594" y1="984" x2="620" y2="984" stroke="#7a8fa9" stroke-width="2" marker-end="url(#a)"/>
+
+    <rect x="622" y="948" width="368" height="72" rx="10" fill="#fff" stroke="#f3d8d3"/>
+    <text x="806" y="972" text-anchor="middle" font-size="12" font-weight="700" fill="#7c3328">查询归一化 + 反馈规则加载</text>
+    <text x="806" y="992" text-anchor="middle" font-size="10.8" fill="#8b5a51">中文词 / 数字 token / 同义词 / 别名扩展</text>
+    <text x="806" y="1008" text-anchor="middle" font-size="10.8" fill="#8b5a51">good 提权 · bad 排除降权 · 已确认答案注入</text>
+    <line x1="992" y1="984" x2="1018" y2="984" stroke="#7a8fa9" stroke-width="2" marker-end="url(#a)"/>
+
+    <rect x="1020" y="948" width="380" height="72" rx="10" fill="#fff" stroke="#f3d8d3"/>
+    <text x="1210" y="972" text-anchor="middle" font-size="12" font-weight="700" fill="#7c3328">分层召回（先给结论，按需下钻）</text>
+    <text x="1210" y="992" text-anchor="middle" font-size="10.8" fill="#8b5a51">L0 画像与当前状态 → L1 主题 → L2 摘要</text>
+    <text x="1210" y="1008" text-anchor="middle" font-size="10.8" fill="#8b5a51">→ 事件索引 → L3 原文（逐字引文 + row_id）</text>
+
+    <!-- Row B: retrieval detail + decision -->
+    <line x1="1210" y1="1020" x2="1210" y2="1046" stroke="#7a8fa9" stroke-width="2" marker-end="url(#a)"/>
+    <rect x="44" y="1048" width="560" height="112" rx="10" fill="#fff" stroke="#f3d8d3"/>
+    <text x="62" y="1072" font-size="12" font-weight="700" fill="#7c3328">关键词主通道（精准可解释）</text>
+    <text x="62" y="1096" font-size="10.8" fill="#8b5a51">FTS5 bm25 + trigram/LIKE 打分 + 多关键词共现优先</text>
+    <text x="62" y="1114" font-size="10.8" fill="#8b5a51">实体/事件文本/引用/状态匹配；派生会话权重下调</text>
+    <text x="62" y="1132" font-size="10.8" fill="#8b5a51">日期过滤严格按 event_ts，未知时间显式排除</text>
+    <text x="62" y="1150" font-size="10.8" fill="#8b5a51">过去意图展示历史失效状态及区间，当前槽位强制命中</text>
+
+    <line x1="606" y1="1104" x2="636" y2="1104" stroke="#7a8fa9" stroke-width="2" marker-end="url(#a)"/>
+    <polygon points="706,1052 770,1104 706,1156 642,1104" fill="#fff8e6" stroke="#e0b45f" stroke-width="1.5"/>
+    <text x="706" y="1098" text-anchor="middle" font-size="10.2" font-weight="700" fill="#8a5300">关键词候选</text>
+    <text x="706" y="1113" text-anchor="middle" font-size="10.2" font-weight="700" fill="#8a5300">&lt; 3 条？</text>
+    <line x1="770" y1="1104" x2="798" y2="1104" stroke="#7a8fa9" stroke-width="2" marker-end="url(#a)"/>
+    <text x="784" y="1090" text-anchor="middle" font-size="9.8" fill="#1c9a6a">是</text>
+    <rect x="800" y="1064" width="290" height="80" rx="9" fill="#eefaf3" stroke="#a9d9bd"/>
+    <text x="945" y="1088" text-anchor="middle" font-size="11" font-weight="700" fill="#1c623d">启用向量弱通道（可选）</text>
+    <text x="945" y="1108" text-anchor="middle" font-size="10.2" fill="#4c7d5f">查询向量持久缓存 + RRF 融合</text>
+    <text x="945" y="1126" text-anchor="middle" font-size="10.2" fill="#4c7d5f">余弦 &lt; 阈值不采纳，不硬凑</text>
+    <text x="706" y="1174" text-anchor="middle" font-size="9.8" fill="#8a5300">否 → 纯关键词，不花向量开销</text>
+
+    <rect x="1106" y="1048" width="294" height="112" rx="10" fill="#fff" stroke="#f3d8d3"/>
+    <text x="1253" y="1072" text-anchor="middle" font-size="12" font-weight="700" fill="#7c3328">噪声与权限过滤</text>
+    <text x="1253" y="1096" text-anchor="middle" font-size="10.8" fill="#8b5a51">is_noise 消息默认隐藏</text>
+    <text x="1253" y="1114" text-anchor="middle" font-size="10.8" fill="#8b5a51">凭证模式不回显原文</text>
+    <text x="1253" y="1132" text-anchor="middle" font-size="10.8" fill="#8b5a51">中继客户端工具白名单</text>
+    <text x="1253" y="1150" text-anchor="middle" font-size="10.8" fill="#8b5a51">写操作受限、状态改动留本地</text>
+
+    <!-- Row C: output -->
+    <path d="M 945 1144 L 945 1180 L 720 1180 L 720 1196" fill="none" stroke="#7a8fa9" stroke-width="2" marker-end="url(#a)"/>
+    <path d="M 1253 1160 L 1253 1180 L 720 1180" fill="none" stroke="#7a8fa9" stroke-width="2"/>
+    <rect x="44" y="1198" width="760" height="108" rx="10" fill="#fff" stroke="#f3d8d3"/>
+    <text x="424" y="1222" text-anchor="middle" font-size="12.5" font-weight="700" fill="#7c3328">组装低 token 关键上下文 → 返回给 Agent / 用户生成回答</text>
+    <text x="424" y="1246" text-anchor="middle" font-size="11" fill="#8b5a51">① 长期画像 + 近期关注 + 已确认答案  ② 事件结论 + 逐字引文 + row_id  ③ 原文时间/发生时间  ④ 历史失效提示</text>
+    <text x="424" y="1266" text-anchor="middle" font-size="11" fill="#8b5a51">Agent 不必再问一遍；回答可逐条回溯到「谁、什么时候、原话是什么」</text>
+    <text x="424" y="1288" text-anchor="middle" font-size="10.8" font-weight="700" fill="#a83b2c">不靠模型记忆硬猜，用可校验的事实抬高回答质量</text>
+
+    <rect x="822" y="1198" width="578" height="108" rx="10" fill="#eefaf3" stroke="#a9d9bd"/>
+    <text x="1111" y="1222" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1c623d">反馈闭环 → 越用越准</text>
+    <text x="1111" y="1246" text-anchor="middle" font-size="11" fill="#4c7d5f">用户/Agent 标注 good / bad / partial，或写入新结论</text>
+    <text x="1111" y="1266" text-anchor="middle" font-size="11" fill="#4c7d5f">retrieval_feedback / user_endorsements / pending_confirmations 记录确认与权重</text>
+    <text x="1111" y="1288" text-anchor="middle" font-size="10.8" fill="#1c623d">新结论进入 ② 更新流程，形成「回答 → 反馈 → 沉淀」闭环</text>
+
+    <path d="M 1111 1198 L 1111 1174 L 1400 1174" fill="none" stroke="#1c9a6a" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#ag)"/>
+    <text x="1255" y="1168" text-anchor="middle" font-size="10" font-weight="700" fill="#1c623d">↺ 回到更新流程</text>
+
+    <text x="44" y="1338" font-size="11" fill="#b35a4d">调用耗时：事件检索约 60–120ms，分层召回约 20–60ms；慢的是蒸馏时的 LLM 调用，不是提问时的读取</text>
+    <text x="1396" y="1338" text-anchor="end" font-size="11" fill="#b35a4d">全程无需人工维护索引</text>
+  </svg>

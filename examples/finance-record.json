@@ -1,0 +1,8 @@
+{
+  "date": "2026-01-01",
+  "amount_yuan": 9.90,
+  "account": "示例账户",
+  "type": "支出",
+  "category": "交通",
+  "note": "示例备注"
+}

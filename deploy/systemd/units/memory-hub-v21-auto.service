@@ -1,0 +1,11 @@
+[Unit]
+Description=Memory Hub automatic incremental maintenance
+After=network-online.target memory-hub.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=@MEMORY_HUB_ROOT@
+EnvironmentFile=@MEMORY_HUB_ROOT@/.env
+ExecStart=/usr/bin/python3 @MEMORY_HUB_ROOT@/mh.py auto
+Nice=10
+TimeoutStartSec=3600

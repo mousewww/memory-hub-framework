@@ -1,0 +1,53 @@
+"""Tests for additive schema bootstrap (safe on an existing production DB)."""
+import sqlite3
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+BASE = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(BASE / "src"))
+
+from memory_hub import hub_schema  # noqa: E402
+
+
+class SchemaTest(unittest.TestCase):
+    def test_additive_and_idempotent(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "prod.db"
+            c = sqlite3.connect(str(path))
+            try:
+                # Simulate an existing production DB with an actual row
+                c.execute("create table messages(id integer primary key, body text)")
+                c.execute("insert into messages values(1, 'existing user fact')")
+                c.commit()
+                r1 = hub_schema.ensure_schema(c)
+                self.assertEqual(r1["version"], hub_schema.SCHEMA_VERSION)
+                self.assertNotIn("messages", r1["new_tables"])
+                self.assertGreater(len(r1["new_tables"]), 5)
+                self.assertEqual(c.execute("select body from messages where id=1").fetchone()[0],
+                                 "existing user fact")
+                self.assertEqual(c.execute("select value from schema_meta where key='version'").fetchone()[0],
+                                 str(hub_schema.SCHEMA_VERSION))
+                r2 = hub_schema.ensure_schema(c)
+                self.assertEqual(r2["new_tables"], [])
+                self.assertEqual(r2["previous_version"], hub_schema.SCHEMA_VERSION)
+            finally:
+                c.close()
+
+    def test_creates_new_framework_tables(self):
+        with tempfile.TemporaryDirectory() as td:
+            c = sqlite3.connect(str(Path(td) / "fresh.db"))
+            try:
+                hub_schema.ensure_schema(c)
+                tables = {r[0] for r in c.execute("select name from sqlite_master where type='table'")}
+                for needed in ("user_endorsements", "pending_confirmations", "profile_impacts",
+                               "recent_focus", "critic_runs", "growth_signals", "coord_events",
+                               "schema_meta"):
+                    self.assertIn(needed, tables)
+            finally:
+                c.close()
+
+
+if __name__ == "__main__":
+    unittest.main()

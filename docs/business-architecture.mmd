@@ -1,0 +1,73 @@
+flowchart TB
+    subgraph Entry["业务入口 · 记忆从哪里来"]
+        E1["多端对话自动归集"]
+        E2["用户主动提问与记录"]
+        E3["Agent 调用记忆服务"]
+        E4["快照导入与跨端同步"]
+    end
+
+    subgraph Flow["端到端业务主流程 · 从原始对话到可用记忆"]
+        F1["① 归集与去重<br/>内容指纹 · 冲突留痕"]
+        F2["② 清洗与降噪<br/>原文保留 · 检索隐藏噪声"]
+        F3["③ 提炼摘要<br/>全文蒸馏 · 分段续跑"]
+        F4["④ 抽取可信事实<br/>逐字引文 / 角色 / 时间校验"]
+        F5["⑤ 更新画像状态<br/>识别变更 · 生成新版画像"]
+        F6["⑥ 索引与分发<br/>主题卡片 · 金字塔 · 统一服务"]
+        F1 --> F2 --> F3 --> F4 --> F5 --> F6
+    end
+
+    subgraph Assets["记忆资产 · 沉淀了什么"]
+        A1["会话原文档案<br/>逐字回溯出处"]
+        A2["会话纪要<br/>结论、决策、实体、引用"]
+        A3["主题卡片与知识金字塔<br/>领域 → 主题 → 叶子"]
+        A4["长期画像 · 事件台账 · 时序状态<br/>我是谁 / 发生过什么 / 现在是什么状态"]
+    end
+
+    subgraph Services["记忆服务 · 怎么用"]
+        S1["精准检索与分层问答<br/>先给结论，按需下钻原文"]
+        S2["事件查询与时间线回放<br/>按实体 / 真实发生时间筛选"]
+        S3["画像速览与状态追踪<br/>当前状态 · 历史版本 · 原因证据"]
+        S4["Agent 上下文注入 · 主动写入 · 反馈纠错<br/>好结果提权，坏结果抑制"]
+    end
+
+    subgraph Value["业务价值 · 解决什么问题"]
+        V1["「我以前说过 / 决定过什么」找得到"]
+        V2["「谁说的、什么时候发生」分得清"]
+        V3["「现在是什么状态、怎么变过来的」跟得上"]
+        V4["「别再问我一遍」+ 越用越准 · 资产可迁移"]
+    end
+
+    subgraph Rules["业务规则 · 凭什么可信"]
+        R1["逐字引文可溯源"]
+        R2["AI 不冒充用户事实"]
+        R3["三层时间语义"]
+        R4["版本与冲突留痕"]
+        R5["质检与反馈闭环"]
+    end
+
+    subgraph Delivery["交付形态与运行保障"]
+        D1["云端常驻 · 权威记忆服务<br/>24×7 多端共享"]
+        D2["本机副本 · 重算与迭代<br/>大算力批量任务"]
+        D3["增量维护与自我修复<br/>断点续跑 · 失败重试"]
+        D4["安全、备份与可迁移<br/>鉴权 · 每日备份与恢复演练"]
+    end
+
+    Entry --> Flow --> Assets --> Services --> Value
+    Services -. "反馈纠偏 → 重新提炼 / 提权" .-> Flow
+    Rules -. "约束" .-> Flow
+    Rules -. "约束" .-> Services
+    D1 <-->|"备份 / 快照同步"| D2
+    Delivery -. "支撑" .-> Services
+
+    classDef entry fill:#dbe8ff,stroke:#c6d8f5,color:#1d4d9c;
+    classDef flow fill:#e6dfff,stroke:#d7ccf6,color:#5433a1;
+    classDef assets fill:#dcf0f7,stroke:#c6e2ed,color:#186078;
+    classDef svc fill:#ffe1dc,stroke:#f2ccc6,color:#a83b2c;
+    classDef val fill:#d9eddf,stroke:#c4dfcd,color:#1c623d;
+    classDef rules fill:#f9e5c3,stroke:#efd3a3,color:#8a5300;
+    class Entry entry;
+    class Flow flow;
+    class Assets assets;
+    class Services svc;
+    class Value val;
+    class Rules rules;

@@ -1,0 +1,11 @@
+[Unit]
+Description=Memory Hub incremental pyramid builder
+After=network-online.target memory-hub.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=@MEMORY_HUB_ROOT@
+EnvironmentFile=@MEMORY_HUB_ROOT@/.env
+ExecStart=/usr/bin/python3 @MEMORY_HUB_ROOT@/mh.py tree
+Nice=10
+TimeoutStartSec=600

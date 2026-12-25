@@ -1,0 +1,9 @@
+[Unit]
+Description=Wake Memory Hub auto maintenance when new memories arrive
+
+[Path]
+PathExists=@MEMORY_HUB_ROOT@/data/.ingest.trigger
+Unit=memory-hub-wake.service
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,12 @@
+[Unit]
+Description=Memory Hub incremental source ingestion
+After=memory-hub.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=@MEMORY_HUB_ROOT@
+EnvironmentFile=@MEMORY_HUB_ROOT@/.env
+ExecStart=/usr/bin/python3 @MEMORY_HUB_ROOT@/mh.py sync
+UMask=0077
+Nice=10
+TimeoutStartSec=180

@@ -1,0 +1,25 @@
+# Runtime data (never commit memory contents)
+data/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite3
+
+# Secrets and local overrides
+.env
+embed.env
+llm.env
+
+# Logs and generated reports
+*.log
+*.jsonl
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+
+# OS
+.DS_Store
+Thumbs.db

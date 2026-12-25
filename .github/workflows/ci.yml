@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Compile check
+        run: python -m compileall -q src tests
+      - name: Unit & regression tests
+        run: python -m unittest discover -s tests -v
+      - name: Secret / data leak guard
+        run: |
+          if git ls-files | grep -E '(^|/)\.env$|(\.db|\.sqlite3?)$|session\.key$'; then
+            echo "Secrets or database files must not be committed" >&2
+            exit 1
+          fi
+          if grep -rInE 'oc_sk_[A-Za-z0-9_-]{10,}' --exclude-dir=.git .; then
+            echo "Possible API key found" >&2
+            exit 1
+          fi
+      - name: Package install smoke test
+        run: |
+          python -m pip install --no-deps -e .
+          memory-hub --help

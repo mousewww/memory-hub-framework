@@ -49,6 +49,22 @@ JOBS: dict[str, tuple[str, list[str]]] = {
 }
 
 
+def _rust_bin() -> str | None:
+    override = os.environ.get("MEMORY_HUB_RUST_BIN")
+    cands = [override] if override else []
+    cands += [
+        str(ROOT / "rust" / "target" / "release" / "hub-rs"),
+        str(ROOT / "rust" / "target" / "debug" / "hub-rs"),
+    ]
+    for cand in cands:
+        if not cand:
+            continue
+        for path in (cand, cand + ".exe"):
+            if Path(path).is_file():
+                return path
+    return None
+
+
 def show_config() -> None:
     hub_config.ensure_dirs()
     fields = {
@@ -216,6 +232,10 @@ def main() -> int:
         module = "memory_hub.pipeline.backup_prune"
         default_args = []
     else:
+        if os.environ.get("MEMORY_HUB_IMPL", "").lower() == "rust" and args.job in ("health", "secret-scan"):
+            rust = _rust_bin()
+            if rust:
+                return subprocess.call([rust, args.job, *extra], cwd=str(ROOT))
         module, default_args = JOBS[args.job]
     cmd = [sys.executable, "-m", module, *default_args, *extra]
     env = os.environ.copy()

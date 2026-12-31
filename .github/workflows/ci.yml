@@ -80,3 +80,16 @@ jobs:
           assert len(md) == 4, f'expected 4 prompt files in wheel, got {md}'
           print('wheel prompts:', md)
           PY
+
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Rust toolchain
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - name: Cargo build
+        run: cargo build --manifest-path rust/Cargo.toml --locked
+      - name: Cargo test
+        run: cargo test --manifest-path rust/Cargo.toml --locked
+      - name: Differential parity tests (Python vs hub-rs)
+        run: python3 -m unittest discover -s tests -p "test_rust_cli_parity.py" -v

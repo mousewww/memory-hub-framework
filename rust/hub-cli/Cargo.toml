@@ -1,0 +1,17 @@
+[package]
+name = "memory-hub-rs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "hub-rs"
+path = "src/main.rs"
+
+[dependencies]
+hub-common = { path = "../hub-common" }
+serde_json = { version = "1", features = ["preserve_order"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+regex = "1"
+fs2 = "0.4"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }

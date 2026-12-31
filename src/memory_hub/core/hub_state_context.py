@@ -61,24 +61,17 @@ def context_slots(db, query):
         if not cue.search(qc):
             continue
         try:
-            if keys:
-                ph = ",".join("?" for _ in keys)
-                rows = db.execute(
-                    f"select domain,key,value,effective_from from memory_states "
-                    f"where valid_to is null and domain=? and key in ({ph}) order by effective_from desc",
-                    (domain, *keys),
-                ).fetchall()
-            else:
-                rows = db.execute(
-                    "select domain,key,value,effective_from from memory_states "
-                    "where valid_to is null and domain=? order by effective_from desc", (domain,)
-                ).fetchall()
-        except sqlite3.Error:
+            from memory_hub.core import hub_read_policy
+            rows = hub_read_policy.credible_current_rows(
+                db, domain, keys[0] if keys and len(keys) == 1 else None,
+            )
+            if keys and len(keys) > 1:
+                rows = [r for r in rows if r["key"] in keys]
+        except (sqlite3.Error, KeyError, TypeError):
             rows = []
         for r in rows:
-            get = (lambda k, i: r[k]) if hasattr(r, "keys") else (lambda k, i, r=r: r[i])
-            out.append({"slot": name, "domain": get("domain", 0), "key": get("key", 1),
-                        "value": get("value", 2) or "", "effective_from": get("effective_from", 3)})
+            out.append({"slot": name, "domain": r["domain"], "key": r["key"],
+                        "value": r["value"] or "", "effective_from": r["effective_from"]})
     return out
 
 

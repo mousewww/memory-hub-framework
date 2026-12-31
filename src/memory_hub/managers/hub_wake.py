@@ -25,7 +25,7 @@ def _lock_path() -> Path:
 
 
 def mark_pending(reason: str = "ingest", count: int = 0) -> dict:
-    """Atomically write the 'work arrived' marker. Never raises."""
+    """Atomically write the 'work arrived' marker, propagating failures to on_ingest."""
     rec = {"at": time.time(), "reason": reason, "count": int(count or 0)}
     try:
         with hub_config.file_lock(_lock_path()):
@@ -47,11 +47,13 @@ def pending() -> dict | None:
         return None
 
 
-def consume() -> dict | None:
+def consume(*, expected: dict | None = None) -> dict | None:
     """Read and clear the marker under lock."""
     try:
         with hub_config.file_lock(_lock_path()):
             rec = pending()
+            if expected is not None and rec != expected:
+                return None
             hub_config.INGEST_TRIGGER.unlink(missing_ok=True)
             return rec
     except Exception:
@@ -59,7 +61,7 @@ def consume() -> dict | None:
 
 
 def _detached_runner() -> bool:
-    cmd = hub_config.module_cmd("memory_hub.pipeline.auto_ops")
+    cmd = hub_config.cli_cmd("auto")
     try:
         if os.name == "nt":
             flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
@@ -113,7 +115,7 @@ def on_ingest(stats=None, reason: str = "ingest") -> bool:
     try:
         count = 0
         if isinstance(stats, dict):
-            count = sum(v for v in stats.values() if isinstance(v, int))
+            count = sum(v for v in stats.values() if isinstance(v, int) and not isinstance(v, bool))
         elif stats:
             count = int(getattr(stats, "total", 0) or 0)
         mark_pending(reason=reason, count=count)

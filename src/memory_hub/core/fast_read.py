@@ -130,8 +130,39 @@ def finish_recall(db,q,out,source,wanted,include_raw,max_chars,include_noise=Fal
             found=search_exact(db,dict(source=source,query=q,max_chars=n,limit=5,include_noise=include_noise))
             if not found.startswith('No matching'):text+=intro+found
     return preview(text or '未在当前可用记录中找到匹配。',budget)
+def _cc_progress(db):
+    """Expose aggregate progress only. A desktop upload is not a server scan."""
+    import json
+    from memory_hub.pipeline.cc_sync import projects_dir
+    try:
+        row=db.execute("select updated_at,cursor_val from sync_cursors where source='claude-code'").fetchone()
+        if not row:
+            return None
+        at=float(row[0])
+        cursor=json.loads(row[1])
+        root=projects_dir().resolve(strict=True)
+        if not root.is_dir():
+            return None
+        files=pending=0
+        for path in root.glob('*/*.jsonl'):
+            if not path.is_file() or not path.resolve().is_relative_to(root):
+                continue
+            files+=1
+            info=path.stat()
+            saved=cursor.get(str(path.resolve()),{})
+            if info.st_size and (saved.get('file_id')!=f'{info.st_dev}:{info.st_ino}'
+                                or saved.get('offset')!=info.st_size):
+                pending+=1
+        return {'at':int(at),'age_s':int(time.time()-at),'files':files,'pending_files':pending}
+    except (sqlite3.Error,OSError,TypeError,ValueError,AttributeError,OverflowError,RuntimeError):
+        return None
+
 def status(db):
-    return [{'source':r[0],'sessions':r[1],'messages':r[2],'latest_message':fmt(r[3]),'last_input_batch':fmt(r[4])}
+    result=[{'source':r[0],'sessions':r[1],'messages':r[2],'latest_message':fmt(r[3]),'last_input_batch':fmt(r[4])}
             for r in db.execute("""select c.source,count(distinct c.id),count(m.id),max(m.created_at),max(h.ingested)
             from conversations c left join messages m on m.conversation_id=c.id left join hub_sources h on c.source=h.source
             group by c.source order by c.source""")]
+    for item in result:
+        if item['source']=='claude-code':
+            item['collector']=_cc_progress(db)
+    return result

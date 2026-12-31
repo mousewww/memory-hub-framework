@@ -105,21 +105,26 @@ def _load_event_rows(db):
     """Load event rows once and cache normalized text fields (invalidated on data change)."""
     path = ""
     try:
+        ecols = {r[1] for r in db.execute("pragma table_info(event_index)")}
+        has_life = "lifecycle" in ecols
+        life_sig = (", (select count(*) from event_index where coalesce(lifecycle,'active')<>'active')"
+                    if has_life else "")
         path = db.execute("pragma database_list").fetchone()[2] or ""
         sig = tuple(db.execute(
             "select (select count(*) from event_index), (select coalesce(max(id),0) from event_index), "
             "(select coalesce(sum(length(event)+length(coalesce(quote,''))+length(coalesce(entities,''))"
-            "+length(coalesce(status,''))),0) from event_index), (select count(*) from conversations), "
-            "(select coalesce(max(updated_at),0) from conversations)"
+            "+length(coalesce(status,''))),0) from event_index)" + life_sig +
+            ", (select count(*) from conversations), (select coalesce(max(updated_at),0) from conversations)"
         ).fetchone())
     except sqlite3.Error:
-        sig = None
+        has_life, sig = False, None
     if sig is not None and _EVENT_CACHE["sig"] == sig and _EVENT_CACHE["path"] == path and _EVENT_CACHE["rows"] is not None:
         return _EVENT_CACHE["rows"]
+    live = " where coalesce(e.lifecycle,'active')='active'" if has_life else ""
     raw = db.execute(
         "select e.id,e.conversation_id,e.event_time,e.event,e.entities,e.status,e.source,e.quote,"
         "e.row_ids,e.confidence,e.model,e.created_at,e.kind,e.stated_at,e.event_ts,c.title,c.source as platform"
-        " from event_index e join conversations c on c.id=e.conversation_id"
+        " from event_index e join conversations c on c.id=e.conversation_id" + live
     ).fetchall()
     rows = []
     ws = re.compile(r"\s+")

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Restricted SSH receiver for dialogue snapshots; no arbitrary commands."""
 import hashlib, json, os, shutil, sqlite3, subprocess, sys, tempfile, zipfile
+from contextlib import closing
 from memory_hub import hub_config
 from pathlib import Path
 BASE=hub_config.SRC_DIR
@@ -37,7 +38,7 @@ def main():
                 with z.open(x) as src, (t/x.filename).open('wb') as dst: shutil.copyfileobj(src,dst)
         for name,schema in NAMES.items():
             p=t/name
-            with sqlite3.connect(p.as_uri()+'?mode=ro',uri=True) as c:
+            with closing(sqlite3.connect(p.as_uri()+'?mode=ro',uri=True)) as c:
                 c.execute('PRAGMA trusted_schema=OFF')
                 if c.execute('PRAGMA quick_check').fetchone()[0]!='ok':raise ValueError('Invalid DB: '+name)
                 for table,cols in schema.items():
@@ -49,7 +50,7 @@ def main():
             # Do not replace a good snapshot with an empty placeholder.
             nonempty=[]
             for name,table in [('omnihist.db','message'),('chat-history.sqlite3','messages')]:
-                with sqlite3.connect((t/name).as_uri()+'?mode=ro',uri=True) as check:
+                with closing(sqlite3.connect((t/name).as_uri()+'?mode=ro',uri=True)) as check:
                     check.execute('pragma trusted_schema=off')
                     if check.execute('select exists(select 1 from '+table+')').fetchone()[0]:
                         nonempty.append(name)
@@ -61,9 +62,9 @@ def main():
             subprocess.run(hub_config.module_cmd('memory_hub.pipeline.sync_cloud'),
                            cwd=str(hub_config.BASE_DIR), env=hub_config.subprocess_env(),
                            check=True, timeout=240)
-        digest = (hashlib.file_digest(archive.open('rb'), 'sha256').hexdigest()
-                  if hasattr(hashlib, 'file_digest')
-                  else hashlib.sha256(archive.read_bytes()).hexdigest())
+        with archive.open('rb') as stream:
+            digest = (hashlib.file_digest(stream, 'sha256').hexdigest() if hasattr(hashlib, 'file_digest')
+                      else hashlib.sha256(stream.read()).hexdigest())
         print(json.dumps({'ok': True, 'archive_bytes': total, 'sha256': digest}))
 if __name__=='__main__':
     main()

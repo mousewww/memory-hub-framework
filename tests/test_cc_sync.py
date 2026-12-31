@@ -94,6 +94,23 @@ class CcSyncTest(unittest.TestCase):
                                 ("claude-code:session-b",)).fetchone()[0]
         self.assertEqual(count, 2)
 
+    def test_same_size_rotation_and_unfinished_tail(self):
+        rec = {"type": "user", "uuid": "m1", "sessionId": "same",
+               "message": {"role": "user", "content": "one"}}
+        path = self._write("same.jsonl", [rec])
+        run = lambda: cc_sync.run(projects=self.projects, db=self.db)["new_rows"]
+        self.assertEqual(run(), 1)
+        self._write("same.jsonl", [dict(rec, uuid="m2")])
+        self.assertEqual(run(), 1)
+        raw = _line(dict(rec, uuid="m3"))
+        with path.open("ab") as fh:
+            fh.write(raw[:-3])
+        self.assertEqual(run(), 0)
+        with path.open("ab") as fh:
+            fh.write(raw[-3:])
+        self.assertEqual(run(), 1)
+        self.assertEqual(run(), 0)
+
     def test_truncation_resyncs_without_duplicates(self):
         self._write("session-c.jsonl", [
             {"type": "user", "uuid": "u1", "sessionId": "session-c",

@@ -12,6 +12,16 @@ from memory_hub import hub_schema  # noqa: E402
 
 
 class SchemaTest(unittest.TestCase):
+    def test_existing_change_log_upgrades_before_index_creation(self):
+        c = sqlite3.connect(":memory:")
+        self.addCleanup(c.close)
+        c.execute("create table state_change_log(id integer primary key, at real, quote text)")
+        c.execute("insert into state_change_log values(1, 123, 'sample')")
+        for _ in range(2):
+            hub_schema.ensure_schema(c)
+        self.assertEqual(c.execute("select quote,evidence_event_uid from state_change_log").fetchall(), [("sample", "")])
+        self.assertEqual(c.execute("pragma index_info(idx_state_change_log_event)").fetchone()[2], "evidence_event_uid")
+
     def test_additive_and_idempotent(self):
         with tempfile.TemporaryDirectory() as td:
             path = Path(td) / "prod.db"

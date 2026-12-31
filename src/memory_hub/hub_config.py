@@ -95,7 +95,7 @@ ALLOWED_SOURCES = env_set("MEMORY_HUB_ALLOWED_SOURCES", "chatgpt,codex,workbuddy
 # ---------------------------------------------------------------------------
 # LLM / embedding configuration (vendor neutral; set in .env)
 # ---------------------------------------------------------------------------
-LLM_BACKEND = env("MEMORY_HUB_LLM_BACKEND", "opencode").strip().lower()
+LLM_BACKEND = env("MEMORY_HUB_LLM_BACKEND", "api").strip().lower()
 LLM_BASE = env("MEMORY_LLM_BASE") or env("OPC_LLM_BASE", "")
 LLM_KEY = env("MEMORY_LLM_KEY") or env("OPC_LLM_KEY", "")
 LLM_MODEL = env("MEMORY_LLM_MODEL") or env("OPC_LLM_MODEL", "")
@@ -147,6 +147,9 @@ FINANCE_SNAPSHOT_URL = env("MEMORY_HUB_FINANCE_URL", "")
 FINANCE_TOKEN = env("MEMORY_HUB_FINANCE_TOKEN", "")
 # Structured write bridge (own ledger Agent token, separate from memory MCP token)
 FINANCE_WRITE_ENABLED = env("MEMORY_HUB_FINANCE_WRITE", "0") not in ("0", "false", "no")
+# Human confirmation decisions stay CLI-only unless this explicit opt-in is set.
+MCP_REVIEW_DECISIONS = env("MEMORY_HUB_MCP_REVIEW_DECISIONS", "0") not in ("0", "false", "no")
+FINANCE_MAX_YUAN = env_int("MEMORY_HUB_FINANCE_MAX_YUAN", 10000)
 FINANCE_API_URL = env("MEMORY_HUB_FINANCE_API", "")
 FINANCE_AGENT_TOKEN = env("MEMORY_HUB_FINANCE_AGENT_TOKEN", "")
 
@@ -193,6 +196,16 @@ def module_cmd(module: str, *args: str) -> list[str]:
     import sys
 
     return [sys.executable, "-m", module, *args]
+
+
+def cli_cmd(job: str, *args: str) -> list[str]:
+    """Official ``mh.py`` entry command that bootstraps src/ without external PYTHONPATH."""
+    import sys
+
+    cmd = [sys.executable, str(BASE_DIR / "mh.py"), job]
+    if args:
+        cmd.extend(["--", *args])
+    return cmd
 
 
 def subprocess_env() -> dict:

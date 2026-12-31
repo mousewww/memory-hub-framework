@@ -6,6 +6,9 @@ import tempfile
 import unittest
 from contextlib import closing
 from pathlib import Path
+from unittest import mock
+
+from memory_hub import hub_config  # noqa: E402
 
 BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE / "src"))
@@ -116,7 +119,12 @@ class ConfirmationTest(unittest.TestCase):
             item_id = payload["items"][0]["id"]
             res2 = mcp_server.handle_tool(Path(td) / "r.db", "memory_review",
                                           {"action": "confirm", "id": item_id})
-            self.assertEqual(json.loads(res2["content"][0]["text"])["verdict"], "confirm")
+            self.assertEqual(json.loads(res2["content"][0]["text"])["error"], "human_confirmation_required")
+            self.assertEqual(len(hub_review.pending(db)), 1)
+            with mock.patch.object(hub_config, "MCP_REVIEW_DECISIONS", True):
+                res3 = mcp_server.handle_tool(Path(td) / "r.db", "memory_review",
+                                              {"action": "confirm", "id": item_id})
+                self.assertEqual(json.loads(res3["content"][0]["text"])["verdict"], "confirm")
             self.assertEqual(hub_review.pending(db), [])
 
 

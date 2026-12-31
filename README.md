@@ -5,7 +5,8 @@
 A **portable, zero-runtime-dependency** personal memory hub framework. It stores
 L0 profile / L1 topics / L2 digests / L3 raw messages and a structured event
 ledger in a single SQLite file, serves them over HTTP + MCP, and lets you plug
-in **your own** model backend (local model, your own API, or opencode CLI).
+in **your own** model backend (an OpenAI-compatible API by default, a local
+model, or the optional opencode CLI adapter).
 
 The same codebase runs on Windows desktops and Linux servers. This repository
 ships **no user content, credentials, or personal vocabulary**.
@@ -17,7 +18,8 @@ ships **no user content, credentials, or personal vocabulary**.
   dual-provenance endorsements + human confirmation write-back
 - Three managers, two profile layers, zero-effort growth, single-owner lease,
   unified `run_id` observability
-- 17 MCP tools · offline unit & regression tests · MIT license
+- 15 core MCP tools (+2 optional finance-bridge tools when enabled), subject to
+  configuration and relay permissions · offline unit & regression tests · MIT license
 
 ## 5-minute Quickstart
 
@@ -32,6 +34,14 @@ python -m unittest discover -s tests -v
 ```
 
 Install as a command: `pip install --no-deps -e .` → `memory-hub --help`.
+
+### Run with Docker Compose
+
+```bash
+cp .env.example .env           # set MEMORY_HUB_TOKEN and your model endpoint/key
+docker compose up -d           # HTTP + MCP on 127.0.0.1:8765, data persisted in ./data
+curl -H "Authorization: Bearer $MEMORY_HUB_TOKEN" http://127.0.0.1:8765/health
+```
 
 ## Documentation
 

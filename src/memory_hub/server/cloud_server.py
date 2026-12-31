@@ -22,7 +22,8 @@ from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from memory_hub.server.mcp_server import TOOLS, handle_tool
+from memory_hub.server.mcp_server import handle_tool
+from memory_hub.server.tools_catalog import available_tools
 from memory_hub.core.fast_read import reader
 from memory_hub.core.hub_facade import DEFAULT_HOT_DB, get_stats, open_db
 
@@ -211,7 +212,7 @@ class Handler(BaseHTTPRequestHandler):
                 elif method == "ping":
                     res = {}
                 elif method == "tools/list":
-                    res = {"tools": TOOLS}
+                    res = {"tools": available_tools()}
                 elif method == "tools/call":
                     p = body.get("params") or {}
                     res = handle_tool(DB_PATH, p.get("name", ""), p.get("arguments") or {})

@@ -33,11 +33,34 @@ def clear_blocked_attempts():
     return n
 
 
-def run_runner(workers, batch):
-    cmd = [PY, "-m", "memory_hub.pipeline.l2_run", "--batch", str(batch), "--workers", str(workers),
-           "--sleep", "5", "--limit", "0", "--order", "short",
-           "--models", MODEL, "--fallback-models", FALLBACK]
-    return subprocess.call(cmd, cwd=str(hub_config.BASE_DIR), env=hub_config.subprocess_env())
+def _counts():
+    db = sqlite3.connect(str(DB), timeout=60)
+    try:
+        return counts(db)
+    finally:
+        db.close()
+
+
+def _mark_nonfresh_stale():
+    db = sqlite3.connect(str(DB), timeout=60)
+    try:
+        return mark_nonfresh_stale(db)
+    finally:
+        db.close()
+
+
+def run_runner(workers: int, batch: int) -> int:
+    from memory_hub.core import hub_errors
+    from memory_hub.pipeline import l2_run
+
+    argv = ["--batch", str(batch), "--workers", str(workers),
+            "--sleep", "5", "--limit", "0", "--order", "short",
+            "--models", MODEL, "--fallback-models", FALLBACK, "--db", str(DB)]
+    try:
+        return l2_run.main(argv)
+    except Exception as exc:
+        hub_errors.warn("l2_orchestrator.runner", exc)
+        return 1
 
 
 def main():
@@ -47,12 +70,12 @@ def main():
     no_progress = 0
     api_pauses = 0
     while True:
-        c = counts()
+        c = _counts()
         log({"phase": "loop", **c, "clear_rounds": clear_rounds})
         if c["stale"] == 0 and c["pending"] == 0 and c["outdated"] == 0:
             break
         if c["stale"] == 0 and (c["pending"] > 0 or c["outdated"] > 0):
-            n = mark_nonfresh_stale()
+            n = _mark_nonfresh_stale()
             log({"phase": "mark_pending_or_outdated_stale", "rows": n})
             continue
         if c["blocked"] >= c["stale"] and c["blocked"] > 0:
@@ -65,7 +88,7 @@ def main():
             continue
         before = c["stale"]
         rc = run_runner(workers, batch)
-        after = counts()
+        after = _counts()
         log({"phase": "runner_exit", "rc": rc, **after})
         if after["stale"] == 0 and after["pending"] == 0 and after["outdated"] == 0:
             break
@@ -93,7 +116,7 @@ def main():
     log({"phase": "snapshot", "rc": rc_snap})
     rc_audit = subprocess.call([PY, "-m", "memory_hub.pipeline.audit"], cwd=str(hub_config.BASE_DIR), env=hub_config.subprocess_env())
     log({"phase": "audit_nonapply", "rc": rc_audit})
-    final = counts()
+    final = _counts()
     T4_DONE.write_text(json.dumps({"at": time.strftime("%F %T"), **final}, ensure_ascii=False, indent=2), encoding="utf-8")
     log({"phase": "DONE", **final})
     return 0

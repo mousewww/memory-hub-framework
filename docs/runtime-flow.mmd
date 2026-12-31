@@ -1,6 +1,6 @@
 flowchart TB
     subgraph Startup["① 启动时需要的服务与角色"]
-        HUB["必需 · memory-hub.service :8765<br/>HTTP + MCP 17 工具 + 定时器 + 单文件 SQLite WAL"]
+        HUB["必需 · memory-hub.service :8765<br/>HTTP + MCP 15 核心工具（+2 可选财务）+ 定时器 + 单文件 SQLite WAL"]
         OPC1["模型后端（完全自配）<br/>api：本地模型 / 自有 API（零常驻客户端）<br/>opencode CLI：按需临时宿主，用完即关"]
         CFG["底座 · hub_config / hub_schema / hub_coord<br/>环境变量 · 加性 Schema · 单写者租约 · run_id 观测"]
     end
@@ -38,7 +38,7 @@ flowchart TB
 
     subgraph Query["③ 提问时怎么调用记忆提升回答质量"]
         Q1["用户 / Agent 提问"]
-        Q2["Bearer 鉴权 → POST /mcp<br/>17 个工具意图分流"]
+        Q2["Bearer 鉴权 → POST /mcp<br/>15 个核心工具意图分流"]
         Q3["查询归一化 + 反馈规则<br/>同义词 / 别名 / good 提权 / bad 降权"]
         Q4["默认两张卡 core_profile + recent_focus<br/>再按需下钻 L1/L2/事件 → L3 原文"]
         Q5["关键词主通道<br/>FTS5 bm25 + trigram/LIKE + event_ts 过滤"]

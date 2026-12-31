@@ -62,9 +62,19 @@ CREATE INDEX IF NOT EXISTS idx_pending_status ON pending_confirmations(status, c
 """
 
 
+_SCHEMA_STATEMENTS = tuple(s.strip() for s in SCHEMA.split(";") if s.strip())
+
+
 def ensure_schema(db, commit: bool = False) -> None:
-    db.executescript(SCHEMA)
-    if commit:
+    """Create review tables without implicitly committing an open transaction."""
+    own_tx = not db.in_transaction
+    for statement in _SCHEMA_STATEMENTS:
+        try:
+            db.execute(statement)
+        except Exception as exc:
+            hub_errors.warn("review.schema_statement", exc)
+            raise
+    if commit or (own_tx and db.in_transaction):
         db.commit()
 
 
@@ -106,78 +116,112 @@ def _preceding_hypothesis(db, conversation_id: str, user_row_id: int):
 def enqueue(db, kind: str, proposition: str, evidence: dict | None = None,
             source_role: str = "", confidence: float = 0.5,
             ref_table: str | None = None, ref_id: int | None = None) -> int | None:
-    """Insert an uncertain item once (deduped by kind + proposition)."""
+    """Insert an uncertain item once (deduped by kind + proposition).
+
+    Commits only when this call owns the transaction; inside a caller-managed
+    transaction (e.g. batch ingest) the insert stays part of that transaction.
+    """
+    own_tx = not db.in_transaction
     ensure_schema(db)
     prop = (proposition or "").strip()[:600]
     if not prop:
         return None
-    cur = db.execute(
-        "insert or ignore into pending_confirmations"
-        "(kind,proposition,evidence,source_role,confidence,ref_table,ref_id,created_at) "
-        "values(?,?,?,?,?,?,?,?)",
-        (kind, prop, json.dumps(evidence or {}, ensure_ascii=False), source_role,
-         float(confidence), ref_table, ref_id, time.time()),
-    )
-    if cur.rowcount:
-        db.commit()
-        return cur.lastrowid
-    return None
+    try:
+        cur = db.execute(
+            "insert or ignore into pending_confirmations"
+            "(kind,proposition,evidence,source_role,confidence,ref_table,ref_id,created_at) "
+            "values(?,?,?,?,?,?,?,?)",
+            (kind, prop, json.dumps(evidence or {}, ensure_ascii=False), source_role,
+             float(confidence), ref_table, ref_id, time.time()),
+        )
+        if own_tx:
+            db.commit()
+    except Exception:
+        if own_tx:
+            db.rollback()
+        raise
+    return cur.lastrowid if cur.rowcount else None
 
 
 def record_endorsement(db, conversation_id: str, user_row_id: int, user_text: str) -> dict | None:
-    """Detect 'AI guessed + user agreed' and queue a confirmation item."""
+    """Detect 'AI guessed + user agreed' and queue a confirmation item.
+
+    Commits only when this call owns the transaction; inside a caller-managed
+    transaction the endorsement and its queued confirmation roll back together.
+    """
+    own_tx = not db.in_transaction
     ensure_schema(db)
-    strength = classify_confirmation(user_text)
-    if not strength:
-        return None
-    if db.execute(
-        "select 1 from user_endorsements where conversation_id=? and user_row_id=?",
-        (conversation_id, user_row_id),
-    ).fetchone():
-        return None
-    hyp = _preceding_hypothesis(db, conversation_id, user_row_id)
-    if hyp is None:
-        return None
-    assistant_quote = (hyp["body"] or "").strip()
-    user_quote = (user_text or "").strip()
-    # Take the most plausible sentence from the assistant hypothesis (verbatim).
-    parts = [p.strip() for p in re.split(r"(?<=[。！!？?])", assistant_quote) if p.strip()]
-    proposition = next((p for p in parts if _HYPOTHESIS.search(p)), parts[0] if parts else assistant_quote)
-    proposition = proposition[:600]
-    cur = db.execute(
-        "insert into user_endorsements(proposition,assistant_quote,assistant_row_id,"
-        "user_quote,user_row_id,conversation_id,strength,created_at) values(?,?,?,?,?,?,?,?)",
-        (proposition, assistant_quote, hyp["id"], user_quote, user_row_id,
-         conversation_id, strength, time.time()),
-    )
-    eid = cur.lastrowid
-    evidence = {
-        "assistant_row_id": hyp["id"], "assistant_quote": assistant_quote[:600],
-        "user_row_id": user_row_id, "user_quote": user_quote[:200],
-        "conversation_id": conversation_id, "strength": strength,
-        "endorsement_id": eid,
-    }
-    conf = 0.75 if strength == "explicit" else 0.45
-    enqueue(db, "endorsement", proposition, evidence=evidence,
-            source_role="profile_synthesizer", confidence=conf,
-            ref_table="user_endorsements", ref_id=eid)
-    db.commit()
+    try:
+        strength = classify_confirmation(user_text)
+        if not strength:
+            return None
+        if db.execute(
+            "select 1 from user_endorsements where conversation_id=? and user_row_id=?",
+            (conversation_id, user_row_id),
+        ).fetchone():
+            return None
+        hyp = _preceding_hypothesis(db, conversation_id, user_row_id)
+        if hyp is None:
+            return None
+        assistant_quote = (hyp["body"] or "").strip()
+        user_quote = (user_text or "").strip()
+        # Take the most plausible sentence from the assistant hypothesis (verbatim).
+        parts = [p.strip() for p in re.split(r"(?<=[。！!？?])", assistant_quote) if p.strip()]
+        proposition = next((p for p in parts if _HYPOTHESIS.search(p)), parts[0] if parts else assistant_quote)
+        proposition = proposition[:600]
+        cur = db.execute(
+            "insert into user_endorsements(proposition,assistant_quote,assistant_row_id,"
+            "user_quote,user_row_id,conversation_id,strength,created_at) values(?,?,?,?,?,?,?,?)",
+            (proposition, assistant_quote, hyp["id"], user_quote, user_row_id,
+             conversation_id, strength, time.time()),
+        )
+        eid = cur.lastrowid
+        evidence = {
+            "assistant_row_id": hyp["id"], "assistant_quote": assistant_quote[:600],
+            "user_row_id": user_row_id, "user_quote": user_quote[:200],
+            "conversation_id": conversation_id, "strength": strength,
+            "endorsement_id": eid,
+        }
+        conf = 0.75 if strength == "explicit" else 0.45
+        enqueue(db, "endorsement", proposition, evidence=evidence,
+                source_role="profile_synthesizer", confidence=conf,
+                ref_table="user_endorsements", ref_id=eid)
+        if own_tx:
+            db.commit()
+    except Exception:
+        if own_tx:
+            db.rollback()
+        raise
     return {"endorsement_id": eid, "proposition": proposition, "strength": strength}
 
 
 def scan_conversation(db, conversation_id: str, since_row_id: int = 0) -> list[dict]:
-    """Scan user messages of a conversation for endorsements (cheap, deterministic)."""
+    """Scan user messages of a conversation for endorsements (cheap, deterministic).
+
+    Standalone calls commit all found endorsements atomically; inside a caller's
+    transaction nothing is committed here, so a later failure rolls everything back.
+    """
+    own_tx = not db.in_transaction
     ensure_schema(db)
     found = []
-    rows = db.execute(
-        "select id, body from messages where conversation_id=? and role='user' "
-        "and is_noise=0 and id>? order by id",
-        (conversation_id, since_row_id),
-    ).fetchall()
-    for r in rows:
-        res = record_endorsement(db, conversation_id, r["id"], r["body"] or "")
-        if res:
-            found.append(res)
+    try:
+        if own_tx:
+            db.execute("begin immediate")
+        rows = db.execute(
+            "select id, body from messages where conversation_id=? and role='user' "
+            "and is_noise=0 and id>? order by id",
+            (conversation_id, since_row_id),
+        ).fetchall()
+        for r in rows:
+            res = record_endorsement(db, conversation_id, r["id"], r["body"] or "")
+            if res:
+                found.append(res)
+        if own_tx:
+            db.commit()
+    except Exception:
+        if own_tx:
+            db.rollback()
+        raise
     return found
 
 
@@ -205,7 +249,8 @@ def collect_signals(db, max_low_conf: int = 5) -> dict:
     return {"enqueued": added}
 
 
-_ORDER = "case kind when 'endorsement' then 0 when 'conflict' then 1 when 'low_confidence' then 2 else 3 end"
+_ORDER = ("case kind when 'endorsement' then 0 when 'conflict' then 1 "
+          "when 'state_review' then 2 when 'low_confidence' then 3 else 4 end")
 
 
 def pending(db, limit: int = 10) -> list[dict]:
@@ -224,7 +269,7 @@ def digest(db, limit: int = 10) -> str:
     labels = {
         "endorsement": "用户确认过", "low_confidence": "低置信事件",
         "profile_review": "画像级待改", "conflict": "状态冲突",
-        "dropped_quote": "引文未命中", "unsure": "复核存疑",
+        "state_review": "状态待核", "dropped_quote": "引文未命中", "unsure": "复核存疑",
     }
     lines = [f"待确认（{len(items)} 条，回复编号即可）", ""]
     for i, it in enumerate(items, 1):
@@ -235,13 +280,30 @@ def digest(db, limit: int = 10) -> str:
             lines.append(f"   你的原话：「{ev['user_quote']}」；该说法由助手提出，非你直接陈述。")
         elif ev.get("quote"):
             lines.append(f"   证据：「{ev['quote']}」")
+            if it["kind"] == "state_review" or ev.get("待核"):
+                lines.append("   待核：语义含糊或证据不足，确认后才会写入状态。")
         lines.append("")
     lines.append("回法：编号 + 确认 / 不对 / 撤回；或直接把正确说法再说一遍。")
     return "\n".join(lines)
 
 
-def answer(db, item_id: int, verdict: str, note: str = "", *, skip_writeback: bool = False) -> dict:
-    """Apply a human decision to one pending confirmation."""
+def _ready_item(row, evidence_override: dict | None) -> dict:
+    item = dict(row)
+    if evidence_override:
+        try:
+            ev = json.loads(row["evidence"] or "{}")
+        except (TypeError, ValueError):
+            ev = {}
+        if not isinstance(ev, dict):
+            ev = {}
+        ev.update(evidence_override)
+        item["evidence"] = ev
+    return item
+
+
+def answer(db, item_id: int, verdict: str, note: str = "", *, skip_writeback: bool = False,
+           source: str = "human_confirmed", evidence_override: dict | None = None) -> dict:
+    """Apply a decision atomically; repeated identical answers are idempotent."""
     ensure_schema(db)
     row = db.execute("select * from pending_confirmations where id=?", (item_id,)).fetchone()
     if row is None:
@@ -251,30 +313,59 @@ def answer(db, item_id: int, verdict: str, note: str = "", *, skip_writeback: bo
          "no": "reject", "false": "reject", "retract": "reject"}.get(v, v)
     if v not in ("confirm", "reject", "expire"):
         return {"error": "invalid_verdict", "verdict": verdict}
+    target_status = {"confirm": "confirmed", "reject": "rejected", "expire": "expired"}[v]
+    if source == "critic_c" and row["status"] != "pending":
+        return {"error": "already_answered", "id": item_id}
+    if row["status"] != "pending":
+        if row["status"] == target_status:
+            return {"id": item_id, "verdict": v, "proposition": row["proposition"],
+                    "writes": [], "already_answered": True, "status": row["status"]}
+        if row["status"] == "expired":
+            return {"error": "already_answered", "id": item_id, "status": row["status"],
+                    "proposition": row["proposition"]}
     now = time.time()
-    db.execute(
-        "update pending_confirmations set status=?, user_note=?, answered_at=? where id=?",
-        ({"confirm": "confirmed", "reject": "rejected", "expire": "expired"}[v],
-         (note or "")[:1000], now, item_id),
-    )
-    if row["ref_table"] == "user_endorsements" and row["ref_id"]:
-        if v == "confirm":
-            db.execute("update user_endorsements set status='promoted', answered_at=? where id=?",
-                       (now, row["ref_id"]))
-        elif v == "reject":
-            db.execute("update user_endorsements set status='retracted', answered_at=? where id=?",
-                       (now, row["ref_id"]))
-    writes = []
-    if not skip_writeback:
-        try:
-            from memory_hub.managers import hub_writeback
+    db.execute("savepoint review_answer")
+    try:
+        updated = db.execute(
+            "update pending_confirmations set status=?, user_note=?, answered_at=? where id=? and status=?",
+            (target_status, (note or "")[:1000], now, item_id, row["status"]),
+        )
+        if not updated.rowcount:
+            db.execute("release review_answer")
+            return {"error": "already_answered", "id": item_id}
+        if row["ref_table"] == "user_endorsements" and row["ref_id"]:
+            if v == "confirm":
+                db.execute("update user_endorsements set status='promoted', answered_at=? where id=?",
+                           (now, row["ref_id"]))
+            elif v == "reject":
+                db.execute("update user_endorsements set status='retracted', answered_at=? where id=?",
+                           (now, row["ref_id"]))
+        item = _ready_item(row, evidence_override)
+        if source == "critic_c" and evidence_override and v == "confirm":
+            db.execute("update pending_confirmations set evidence=? where id=?",
+                       (json.dumps(item["evidence"], ensure_ascii=False), item_id))
+        writes = []
+        if not skip_writeback:
+            try:
+                from memory_hub.managers import hub_writeback
 
-            writes = hub_writeback.apply_decision(db, dict(row), v, source="human_confirmed", note=note)
-        except Exception as e:
-            hub_errors.alert("review.apply_decision", e)
-            raise
-    db.commit()
-    return {"id": item_id, "verdict": v, "proposition": row["proposition"], "writes": writes}
+                writes = hub_writeback.apply_decision(
+                    db, item, v, source=source, note=note,
+                )
+            except Exception as e:
+                hub_errors.alert("review.apply_decision", e)
+                raise
+        if source == "critic_c" and row["kind"] == "state_review" and v == "confirm" and not writes:
+            db.execute("rollback to review_answer")
+            db.execute("release review_answer")
+            return {"id": item_id, "error": "unverified_state"}
+        db.execute("release review_answer")
+    except Exception:
+        db.execute("rollback to review_answer")
+        db.execute("release review_answer")
+        raise
+    return {"id": item_id, "verdict": v, "proposition": row["proposition"],
+            "writes": writes, "status": target_status}
 
 
 def confirmed_answers(db, query_terms: set[str]) -> list[str]:

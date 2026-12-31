@@ -2,13 +2,13 @@
 
 [English](README.md)
 
-一个**可移植、零第三方运行依赖**的个人记忆中枢框架：用单文件 SQLite 存 L0 画像 / L1 主题 / L2 摘要 / L3 原文与结构化事件，通过 HTTP + MCP 对外提供服务；模型后端由使用者自配（本地模型、自有 API 或 opencode CLI）。仓库**不含任何用户数据、凭证或业务词表**。
+一个**可移植、零第三方运行依赖**的个人记忆中枢框架：用单文件 SQLite 存 L0 画像 / L1 主题 / L2 摘要 / L3 原文与结构化事件，通过 HTTP + MCP 对外提供服务；模型后端由使用者自配（默认 OpenAI 兼容 API，可选本地模型或 opencode CLI 适配器）。仓库**不含任何用户数据、凭证或业务词表**。
 
 - 纯标准库（Python ≥ 3.10），Windows / Linux 同构
 - 事实强校验：逐字引文、`user-only`、三层时间语义、AI 分析与用户事实分离
 - 分层记忆 + 事件台账 + 金字塔 + 检索反馈 + 背书双出处 + 人工确认写回
 - 三层管理员、两类画像、零打扰成长、单写者租约、统一 `run_id` 观测
-- 17 个 MCP 工具 · 离线单元与回归测试 · MIT 许可
+- 15 个核心 MCP 工具（启用财务桥接时另加 2 个可选工具），按配置和中继权限展示 · 离线单元与回归测试 · MIT 许可
 
 ## 5 分钟上手
 
@@ -23,6 +23,14 @@ python -m unittest discover -s tests -v
 ```
 
 安装为命令：`pip install --no-deps -e .` → `memory-hub --help`。
+
+### 用 Docker Compose 启动
+
+```bash
+cp .env.example .env           # 填写 MEMORY_HUB_TOKEN 与模型地址/密钥
+docker compose up -d           # HTTP + MCP 监听 127.0.0.1:8765，数据持久化到 ./data
+curl -H "Authorization: Bearer $MEMORY_HUB_TOKEN" http://127.0.0.1:8765/health
+```
 
 ## 文档
 

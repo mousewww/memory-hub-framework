@@ -25,6 +25,24 @@ First open-source-ready release of the framework (no user content or credentials
 
 ## [Unreleased]
 
+### Changed (portability and default setup)
+- Default `MEMORY_HUB_LLM_BACKEND` is now `api` (any OpenAI-compatible endpoint); the opencode CLI is an optional adapter configured explicitly.
+- Finance bridge tools (`finance_record`, `memory_finance_snapshot`) moved out of the core catalog into `FINANCE_TOOLS`; they appear only when their respective env switches are enabled (15 core tools, +2 optional).
+- Added `Dockerfile`, `docker-compose.yml` and `.dockerignore` for one-command startup (`docker compose up -d`), with data persisted under `./data`.
+
+- The finance MCP tool now requires an operation ID, type and date. Preserve IDs across retries. See docs/FEATURES.md for units and the legacy Python fallback.
+- Tool discovery follows configured finance capabilities and relay permissions. Historical memory never authorizes a ledger operation.
+- Pending reviews prioritize unseen evidence and back off unchanged requests. Current reads separate conflicting records, historical summaries and pending changes.
+- Auto runs preserve concurrent wake requests. Failed and stalled work returns a nonzero status. Check scheduler retry policies before upgrading.
+- Back up the database and cursor files together before schema upgrades. Restore that matched backup with the previous application when rolling back.
+
+
+### Added (event progress repair, schema version 2)
+- Additive schema only: `event_index` gains stable `event_uid` plus `lifecycle` (`active` / `superseded` / `withdrawn`), `superseded_by`, `superseded_at`; `event_versions` keeps every published extraction version; `event_change_log` is an append-only trigger-backed change feed with a non-reused `seq`; `event_conv_state` gains `version_id`; `state_change_log` gains `evidence_event_uid`; `memory_states` gains `source_event_id` / `source_event_uid`.
+- `event_store.build` now publishes atomically and never deletes prior rows: older versions are marked superseded/withdrawn and remain traceable by row id and `event_uid`. Any failed extraction chunk keeps the previous published version untouched and does not advance `event_conv_state` / `event_attempts`, so backlog retries (auto-ops/re-extract) pick the conversation up again automatically. Re-extracting identical evidence is idempotent (no duplicate rows, versions, state changes or confirmations).
+- `state_maint` incremental progress now follows `event_change_log.seq` (`last_state_change_seq`) instead of the reusable `event_index.id` / global `last_state_event_id`; changes are validated against `event_uid` so an old reference can never silently resolve to a different event. Withdrawn or content-changed evidence closes derived current states, logs a `conflict` change and queues one deduplicated review item (`pending_confirmations.kind='conflict'`); late-arriving older conversations cannot override newer current states by insertion order.
+- Migration for existing v1 databases: `python mh.py migrate` / `hub_schema.ensure_schema` only adds columns, tables, indexes and triggers; it does not rewrite historical rows, does not auto-apply state changes to old events, and preserves existing `last_state_event_id` / `event_conv_state` rows. On the first maintenance pass only legacy events after the old marker are seeded lazily into the change feed (no per-round full replay).
+
 ### Changed (governance pass, phase 3)
 - Split `llm/hub_llm.py` (1079 → 399 lines) into `llm_prompts`, `llm_transcript`, `llm_checkpoint`, `llm_distill`, with `hub_llm` kept as the engine + facade so existing imports and monkeypatch points stay intact.
 - Split `events/event_build.py` (882 → 26 lines) into `event_store` and `event_search` behind a thin facade; extracted `server/tools_catalog.py` from `mcp_server.py` (910 → 502 lines).

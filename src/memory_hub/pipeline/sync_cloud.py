@@ -35,7 +35,14 @@ def run(db,path,kind):
             merge(db,origin,ext,title or msgs[0][-1][:40],norm_ts(start),norm_ts(end),msgs,'legacy:'+kind,stats)
     db.execute("insert or replace into sync_cursors(source,cursor_val,updated_at) values(?,?,?)",(kind,mark,time.time()))
     return dict(stats)
-def main():
+def _has_changes(res: dict) -> bool:
+    if not isinstance(res, dict) or res.get('status') in ('missing', 'unchanged'):
+        return False
+    keys = ('new_rows', 'new_sessions', 'new_conflicts', 'conflicts', 'changed_sessions')
+    return any(int(res.get(k) or 0) > 0 for k in keys)
+
+
+def main() -> None:
     with closing(connect()) as db:
         failures=[]
         woke=False
@@ -45,23 +52,23 @@ def main():
                     db.execute('begin immediate')
                     res=run(db,path,kind)
                 print(json.dumps({'source':kind,**res}))
-                if isinstance(res,dict) and res.get('status') not in ('missing','unchanged'):
+                if _has_changes(res):
                     woke=True
             except Exception as e:
                 print(json.dumps({'source':kind,'error':type(e).__name__}));failures.append(kind)
-        if woke:
-            from memory_hub.managers import hub_wake
-            hub_wake.on_ingest(reason='sync')
         try:
             from memory_hub.pipeline import cc_sync
             cc_stats = cc_sync.run(db=db)
             print(json.dumps({'source': 'claude-code', **cc_stats}))
-            if cc_stats.get('new_rows'):
+            if _has_changes(cc_stats):
                 woke = True
         except Exception as e:
             from memory_hub.core import hub_errors
             hub_errors.warn('sync.claude_code', e)
             print(json.dumps({'source': 'claude-code', 'error': type(e).__name__}))
             failures.append('claude-code')
+        if woke:
+            from memory_hub.managers import hub_wake
+            hub_wake.on_ingest(reason='sync')
         if failures:raise SystemExit(1)
 if __name__=='__main__':main()

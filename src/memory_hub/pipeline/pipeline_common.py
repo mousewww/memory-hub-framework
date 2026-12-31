@@ -38,15 +38,15 @@ def l2_counts(db):
             "fresh_llm": fresh, "non_manual": non_manual, "checkpoints_left": ckpt}
 
 
-def mark_l2_pending_stale(db):
+def mark_l2_pending_stale(db: sqlite3.Connection) -> int:
     n = db.execute(
         f"""update l2_digests set distill_mode='stale'
            where coalesce(model,'')<>'manual' and distill_mode<>'stale'
              and (not (distill_mode='llm' and {hub_config.model_family_sql()})
                   or source_hash <> (select content_hash from conversations c where c.id=l2_digests.conversation_id))"""
     ).rowcount
-    if n:
-        db.commit()
+    # Commit even for a zero-row UPDATE: sqlite3 still opened a write transaction.
+    db.commit()
     return n
 
 

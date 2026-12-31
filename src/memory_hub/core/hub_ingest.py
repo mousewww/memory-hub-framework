@@ -24,9 +24,11 @@ def connect(path=DB):
     db.execute('pragma synchronous=FULL')
     # Self-provision the hub tables so a fresh database works without a
     # separate migrate step (migrate() additionally refreshes stale digests).
-    if not db.execute("select 1 from sqlite_master where type='table' and name='hub_receipts'").fetchone():
-        db.executescript(SCHEMA)
+    # This runs on a fresh connection before any transaction is opened.
+    db.executescript(SCHEMA)
     ensure_noise_columns(db)
+    from memory_hub.managers import hub_review
+    hub_review.ensure_schema(db, commit=True)
     return db
 def digest(msgs):
     return hashlib.sha256(json.dumps(msgs,ensure_ascii=False,separators=(',',':')).encode()).hexdigest()
@@ -130,15 +132,16 @@ def merge(db,cid_source,ext,title,created,updated,msgs,batch,stats):
     db.execute('update conversations set msg_count=?,char_count=?,title=?,created_at=?,updated_at=?,content_hash=? where id=?',
         (len(rows),sum(len(r['body']) for r in rows),keep_title,min(low,default=None),max(high,default=None),digest(norm),cid))
     refresh(db,cid,True);stats['changed_sessions']+=1
-    try:
-        from memory_hub.managers import hub_review
-        stats['endorsements']=len(hub_review.scan_conversation(db,cid))
-    except Exception as e:
-        hub_errors.alert("ingest.endorsement_scan", e)
+    from memory_hub.managers import hub_review
+    stats['endorsements']=len(hub_review.scan_conversation(db,cid))
 def ingest_batch(payload,ident,path=DB):
     if payload.get('v')!=2: raise ValueError('version')
     parent=payload.get('parent','')
     with contextlib.closing(connect(path)) as db,db:
+        # Provision review tables before the transaction; inside it every write
+        # (messages, versions, digests, endorsements, sources, receipt) is atomic.
+        from memory_hub.managers import hub_review
+        hub_review.ensure_schema(db, commit=True)
         db.execute('begin immediate')
         previous=db.execute('select stats from hub_receipts where batch=?',(ident,)).fetchone()
         if previous:return {'replay':True,'new_rows':0,'new_conflicts':0}

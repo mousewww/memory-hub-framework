@@ -252,7 +252,8 @@ def get_states(db: sqlite3.Connection, domain: str | None = None, key: str | Non
         return []
     clauses, params = [], []
     if not include_history:
-        clauses.append("valid_to IS NULL")
+        from memory_hub.core.hub_read_policy import credible_current_rows
+        return credible_current_rows(db, domain, key)
     if domain:
         clauses.append("domain = ?")
         params.append(domain)
@@ -377,7 +378,16 @@ def recall_memory(
 
     # Current, dated stance records go first: historical L0/L1/L2 text is evidence,
     # not a statement of what the user currently believes.
-    if q and (qterms or ctx_states):
+    if q and not past_intent and not source and "L0" in wanted:
+        from memory_hub.core import hub_read_policy
+        if re.search(r"财务|余额|资产|还款|欠款|负债|收入|支出|存款|账本|花了|多少钱", q):
+            append_block("[财务] 对话记录仅供追溯，当前金额须查询已授权的账本。")
+        if not append_block(hub_read_policy.render_questionable(db, qterms, q, max_items=2)):
+            return "\n\n".join(out)
+        if ctx_states or re.search(r"当前|现在|最近|目前|最新|今天", q):
+            if not append_block("\n".join(hub_read_policy.profile_stale_warnings(db))):
+                return "\n\n".join(out)
+    if q and (qterms or ctx_states) and not source:
         state_block = state_block_for_query(db, qterms, past=past_intent,
                                             force_states=(None if past_intent else ctx_states))
         if state_block and not append_block(state_block):
@@ -451,7 +461,8 @@ def recall_memory(
         src_params = [source] if source else []
         select_fields = """SELECT d.conversation_id, d.source, d.title, d.summary, d.decisions,
                                   d.entities, d.tags, d.updated_at,
-                                  (d.source_hash <> c.content_hash) AS stale,
+                                  (d.distill_mode='stale' OR d.source_hash IS NOT c.content_hash
+                                    OR d.updated_at<c.updated_at) AS stale,
                                   c.updated_at AS conv_updated_at
                            FROM l2_digests d JOIN conversations c ON c.id = d.conversation_id"""
         used_fts = False
@@ -473,7 +484,8 @@ def recall_memory(
                     l2_rows = db.execute(
                         f"""SELECT d.conversation_id, d.source, d.title, d.summary, d.decisions,
                                    d.entities, d.tags, d.updated_at,
-                                   (d.source_hash <> c.content_hash) AS stale,
+                                   (d.distill_mode='stale' OR d.source_hash IS NOT c.content_hash
+                                    OR d.updated_at<c.updated_at) AS stale,
                                    c.updated_at AS conv_updated_at
                             FROM l2_fts
                             JOIN l2_digests d ON d.rowid = l2_fts.rowid

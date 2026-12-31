@@ -19,8 +19,8 @@ class StyleTest(unittest.TestCase):
         from memory_hub.server.mcp_server import TOOLS
 
         names = [t["name"] for t in TOOLS]
-        self.assertEqual(len(names), 17)
-        self.assertEqual(len(set(names)), 17)
+        self.assertEqual(len(names), 15)
+        self.assertEqual(len(set(names)), 15)
         for t in TOOLS:
             self.assertTrue(t["description"])
             self.assertEqual(t["inputSchema"]["type"], "object")

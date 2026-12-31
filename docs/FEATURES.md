@@ -4,11 +4,11 @@ README 保留最小上手路径，这里展开各项机制。
 
 ## 模型后端（完全由你自己配置）
 
-框架**不预设任何厂商端点、订阅或模型名**，所有凭证和地址来自你自己的 `.env` / 环境变量：
+框架**不预设任何厂商端点、订阅或模型名**，所有凭证和地址来自你自己的 `.env` / 环境变量；默认后端是 `api`（任意 OpenAI 兼容端点）：
 
 1. **纯本地模型（隐私优先）**：`MEMORY_HUB_LLM_BACKEND=api` + 本机 Ollama / vLLM 的 OpenAI 兼容地址，见 `examples/local-llm.env.example`，数据不出本机；
 2. **自己的 API**：同样走 `api` 后端，填自选服务商的 `MEMORY_LLM_BASE/KEY/MODEL`；支持 `fallback_models` 自动切换与按角色每日调用预算（`MEMORY_HUB_LLM_BUDGET_<ROLE>`）；
-3. **opencode CLI**：复制 `deploy/opencode/distill.md` 到 agent 目录，用 `MEMORY_HUB_MODEL` 指定你在 opencode 里配好的模型（可全是本地模型）。
+3. **opencode CLI（可选适配器）**：显式设置 `MEMORY_HUB_LLM_BACKEND=opencode` 后启用，复制 `deploy/opencode/distill.md` 到 agent 目录，用 `MEMORY_HUB_MODEL` 指定你在 opencode 里配好的模型（可全是本地模型）。
 
 Embedding 为可选项，不配置时检索退回纯关键词通道。`MEMORY_HUB_MODEL_FAMILY` 与 `MEMORY_HUB_FREE_PREFIX` 默认为空，不绑定任何厂商前缀。
 
@@ -27,7 +27,7 @@ Embedding 为可选项，不配置时检索退回纯关键词通道。`MEMORY_HU
 
 - `python mh.py review --collect [--notify]`：收集信号、输出清单到 `profiles/review_latest.md`；
 - `python mh.py review --answer 1 confirm`（或 `reject` / `expire`）：走统一写回器 `hub_writeback.py`——画像级确认写 `memory_states(profile.verified_change)` + `state_change_log`，驳回记 `profile_impacts(rejected)`；低置信事件确认升级 `event_index.confidence`；背书确认后以带出处的「用户确认过的推断」注入相关查询；
-- 过期条目自动忽略（默认 14 天），MCP `memory_review` 供 Agent 协助确认。
+- 过期条目自动忽略（默认 14 天）；MCP `memory_review` 默认只返回清单（list/digest），确认/驳回必须由人经 CLI `mh.py review --answer <ID> confirm|reject` 完成（设 `MEMORY_HUB_MCP_REVIEW_DECISIONS=1` 才允许 MCP 决策，且不授予结构化字段写入）。
 
 ## 零打扰成长层
 
@@ -43,10 +43,12 @@ Embedding 为可选项，不配置时检索退回纯关键词通道。`MEMORY_HU
 
 ## 外部账本桥接（可选，默认关闭）
 
-对接任意带 `/api/v1` + `requestId` 幂等的账本服务，**不搬迁、不合并、不养额外 Agent**：
+读快照与写账由独立开关和凭证控制。直连工具目录只展示已配置的能力，SSH 中继再按原有白名单过滤。导入、重放、提炼和画像维护不触发记账。
 
-- `memory_finance_snapshot`（只读）：聚合快照带 `source/version/at` 标注；
-- `finance_record`（结构化写，默认关闭）：只传 `{date, amount_yuan, account, type, category, note}`，框架换算整数分、生成确定性 `requestId`，重复提交返回 `replayed: true`；使用独立凭证，与记忆 MCP token 隔离。
+- `memory_finance_snapshot` 只读取带来源、版本和时间的聚合快照。没有有效快照时，当前金额未知，不能用旧对话推算。
+- `finance_record` 默认关闭。调用方为每个独立操作分配唯一 `requestId`，重试必须复用原编号、日期和原始内容。同额的两次购买要用两个编号。单据冲突或回执不明时先核对账本，禁止换号盲重试。
+- 必填字段为 `date`、`type`、`account`、`amount_yuan` 和 `requestId`。金额使用人民币元，最多两位小数。收支须传 `category`，备注 `note` 可选。转账、借款和还款须传目标账户 `toId`。还款手续费可传 `fee_yuan`（元）或 `fee`（整数分），两者只能选一项。退款须传原支出字符串编号 `originalId`，由账本核验日期和累计退款。
+- 升级前请先更新 MCP 调用方。旧 Python 直调未传编号时保留按内容去重并返回 `legacy_content_key=true`，可能合并同额同内容的独立交易。新集成请显式传编号并使用 `require_operation=True`。
 
 ## 接入 MCP
 

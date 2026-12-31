@@ -449,9 +449,9 @@ class StateMaintenanceTest(unittest.TestCase):
         from memory_hub.pipeline import state_maint
         with tempfile.TemporaryDirectory() as td, closing(connect(make_db(td))) as db:
             now = time.time()
-            rows = add_conv(db, "chatgpt:job", "t", [("user", "刚入职示例公司，做示例岗位", now - 100)])
-            add_event(db, "chatgpt:job", "刚入职示例公司，做示例岗位", ["示例科技", "软件销售"], "", "user",
-                      "刚入职示例公司，做示例岗位", [rows[0][0]], now, event_time="2025-01-05", stated_at=now - 100, kind="fact")
+            rows = add_conv(db, "chatgpt:job", "t", [("user", "刚入职示例科技，做示例岗位", now - 100)])
+            add_event(db, "chatgpt:job", "刚入职示例科技，做示例岗位", ["示例科技", "软件销售"], "", "user",
+                      "刚入职示例科技，做示例岗位", [rows[0][0]], now, event_time="2025-01-05", stated_at=now - 100, kind="fact")
             r1 = state_maint.maintain(db, scan_all=True)
             self.assertEqual([c["type"] for c in r1["state_changes"]], ["onboarding"])
             db.execute("update event_index set id=id+100")
@@ -479,10 +479,10 @@ class StateMaintenanceTest(unittest.TestCase):
             old = db.execute("select content from l0_profile_history where key='current_status' and version=1").fetchone()
             self.assertIn("已入职示例科技", old[0])
 
-            add_conv(db, "chatgpt:move", "t", [("user", "今天搬入万科公寓", now - 20)])
+            rows3 = add_conv(db, "chatgpt:move", "t", [("user", "今天搬入万科公寓", now - 20)])
             db.execute("insert into event_index(conversation_id,event,entities,status,source,quote,row_ids,confidence,model,created_at,kind,stated_at,event_ts) values(?,?,?,?,?,?,?,?,?,?,?,?,?)",
                        ("chatgpt:move", "搬入万科公寓", json.dumps(["万科公寓"], ensure_ascii=False), "", "user", "今天搬入万科公寓",
-                        json.dumps([rows2[0][0]]), "high", "t", now, "fact", now - 20, now - 20))
+                        json.dumps([rows3[0][0]]), "high", "t", now, "fact", now - 20, now - 20))
             r3 = state_maint.maintain(db)
             self.assertEqual([c["type"] for c in r3["state_changes"]], ["move"])
             v3 = db.execute("select version,change_reason from l0_profile_history where key='current_status' order by version desc limit 1").fetchone()

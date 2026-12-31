@@ -27,7 +27,8 @@ from memory_hub.core.fast_read import drilldown_conversation, read_original, rea
 from memory_hub.core.hub_ingest import connect
 from memory_hub.core.hub_recall import user_words
 from memory_hub.events.event_build import search_events
-from memory_hub.server.tools_catalog import TOOLS
+from memory_hub.core import hub_read_policy
+from memory_hub.server.tools_catalog import TOOLS, available_tools
 
 
 def _handle_tool_impl(db_path: Path, name: str, args: dict) -> dict:
@@ -43,9 +44,15 @@ def _handle_tool_impl(db_path: Path, name: str, args: dict) -> dict:
             return {"content":[{"type":"text","text":json.dumps(search_events(db,args),ensure_ascii=False)}]}
         if name == "memory_review":
             from memory_hub.managers import hub_review
+            from memory_hub import hub_config
             action = str(args.get("action") or "list").strip().lower()
             if action in ("confirm", "reject"):
-                res = hub_review.answer(db, int(args.get("id") or 0), action, str(args.get("note") or ""))
+                if not hub_config.MCP_REVIEW_DECISIONS:
+                    res = {"error": "human_confirmation_required",
+                           "hint": "Confirm/reject requires a human: python mh.py review --answer <ID> confirm|reject"}
+                else:
+                    res = hub_review.answer(db, int(args.get("id") or 0), action,
+                                            str(args.get("note") or ""), source="mcp_confirmed")
             else:
                 res = {"digest": hub_review.digest(db, int(args.get("limit") or 10)),
                        "items": hub_review.pending(db, int(args.get("limit") or 10))}
@@ -54,13 +61,14 @@ def _handle_tool_impl(db_path: Path, name: str, args: dict) -> dict:
         if name == "finance_record":
             from memory_hub.managers import hub_finance
 
-            res = hub_finance.record_entry(args if isinstance(args, dict) else {})
+            res = hub_finance.record_entry(args if isinstance(args, dict) else {}, require_operation=True)
             return {"content": [{"type": "text", "text": json.dumps(res, ensure_ascii=False)}]}
 
         if name == "memory_finance_snapshot":
             from memory_hub.managers import hub_finance
 
-            res = {"snapshot": hub_finance.snapshot(), "text": hub_finance.render()}
+            snap = hub_finance.snapshot()
+            res = {"snapshot": snap, "text": hub_finance.render(snap) or hub_finance.NO_CURRENT}
             return {"content": [{"type": "text", "text": json.dumps(res, ensure_ascii=False)}]}
 
         if name == "memory_feedback":
@@ -84,6 +92,7 @@ def _handle_tool_impl(db_path: Path, name: str, args: dict) -> dict:
                 {
                     "id": r["id"], "domain": r["domain"], "key": r["key"], "value": r["value"],
                     "stability": r["stability"], "confidence": r["confidence"],
+                    **hub_read_policy.state_display_status(db, r),
                     "stated_at": fmt_ts(r["stated_at"]),
                     "effective_from": fmt_ts(r["effective_from"]),
                     "valid_to": fmt_ts(r["valid_to"]) if r["valid_to"] else None,
@@ -172,7 +181,7 @@ def _handle_tool_impl(db_path: Path, name: str, args: dict) -> dict:
             return {"content": [{"type": "text", "text": json.dumps(result, ensure_ascii=False)}]}
 
         if name == "memory_profile":
-            state_summary = current_state_profile(db)
+            state_summary = hub_read_policy.profile_header(db, current_state_profile(db))
             key = args.get("key") or "core_profile"
             include_history = bool(args.get("include_history", False))
             want_version = args.get("version")
@@ -241,7 +250,7 @@ def _handle_tool_impl(db_path: Path, name: str, args: dict) -> dict:
             if not row:
                 # Fallback to legacy if core_profile not yet synthesized
                 rows = db.execute("SELECT key, content FROM l0_profile ORDER BY updated_at DESC LIMIT 2").fetchall()
-                text = "\n\n".join(f"## {r['key']}\n{r['content'][:1200]}" for r in rows)
+                text = "\n\n".join(f"[历史资料 {r['key']}]\n{r['content'][:1200]}" for r in rows if r["key"] != "current_status")
                 if state_summary:
                     text = state_summary + "\n\n" + text
                 return {"content": [{"type": "text", "text": text or "Profile not ready."}]}
@@ -301,11 +310,15 @@ def _handle_tool_impl(db_path: Path, name: str, args: dict) -> dict:
             where = ("WHERE " + " AND ".join(conds)) if conds else ""
             limit = min(max(int(args.get("limit", 12)), 1), 30)
             rows = db.execute(
-                f"SELECT conversation_id, source, title, summary, tags, updated_at FROM l2_digests {where} ORDER BY updated_at DESC LIMIT ?",
+                "SELECT conversation_id, source, title, summary, tags, updated_at, "
+                "(distill_mode='stale' or exists(select 1 from conversations c where c.id=d.conversation_id "
+                "and (c.content_hash is not d.source_hash or c.updated_at>d.updated_at))) as stale "
+                f"FROM l2_digests d {where} ORDER BY updated_at DESC LIMIT ?",
                 [*params, limit],
             ).fetchall()
             lines = [
-                f"- [{fmt_ts(r['updated_at'])} | {r['source']}] {r['title']} (id={r['conversation_id']})\n  {r['summary']}"
+                f"- [{fmt_ts(r['updated_at'])} | {r['source']} | {'过期摘要，待重新提炼' if r['stale'] else '历史摘要'}] "
+                f"{r['title']} (id={r['conversation_id']})\n  {r['summary']}"
                 for r in rows
             ]
             return {"content": [{"type": "text", "text": "\n".join(lines) or "No matching timeline items."}]}
@@ -493,7 +506,7 @@ def main():
             elif method == "ping":
                 res = {}
             elif method == "tools/list":
-                res = {"tools": TOOLS}
+                res = {"tools": available_tools()}
             elif method == "tools/call":
                 p = msg.get("params") or {}
                 res = handle_tool(db_path, p.get("name", ""), p.get("arguments") or {})

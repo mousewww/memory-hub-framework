@@ -14,7 +14,7 @@ import time
 from memory_hub import hub_config
 from memory_hub.core import hub_errors
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 # (module, attribute) pairs of CREATE TABLE IF NOT EXISTS scripts
 DECLARATIONS = [

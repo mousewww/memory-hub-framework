@@ -73,51 +73,58 @@ _FOCUS = re.compile(
 _NEG = re.compile(r"不|没|不是|别|取消|放弃|没去|没成", re.I)
 
 
+_SCHEMA_STATEMENTS = tuple(s.strip() for s in SCHEMA.split(";") if s.strip())
+
+
 def ensure_schema(db, commit: bool = False) -> None:
-    db.executescript(SCHEMA)
+    for statement in _SCHEMA_STATEMENTS:
+        db.execute(statement)
     if commit:
         db.commit()
 
 
-def classify_event(text: str) -> dict:
-    """Deterministic impact grading. No personal vocabulary is hardcoded."""
-    s = (text or "").strip()
-    if not s:
-        return {"impact": "trivial", "reason": "empty", "confidence": 1.0}
-    if _TRIVIAL.search(s) and not _CORE.search(s) and not _FOCUS.search(s):
-        return {"impact": "trivial", "reason": "daily_trivia", "confidence": 0.99}
+def classify_event(text: str, *, quote: str | None = None, kind: str = "",
+                   confidence: object = "", structured: object = None) -> dict:
+    """Deterministic impact grading backed by the shared semantic policy."""
+    from memory_hub.managers import hub_state_policy
 
-    has_core = bool(_CORE.search(s))
-    fact = bool(_FACT.search(s))
-    intent = bool(_INTENT.search(s))
-    focus = bool(_FOCUS.search(s))
-
-    if has_core and fact and not intent and not _NEG.search(s):
-        return {"impact": "core_profile", "reason": "explicit_life_change", "confidence": 0.92}
-    if has_core and (intent or _NEG.search(s) or not fact):
-        return {"impact": "recent_focus", "reason": "core_intent_or_uncertain_phrasing",
-                "confidence": 0.72 if intent else 0.5, "category": "intent"}
-    if focus:
-        return {"impact": "recent_focus", "reason": "recent_focus_signal", "confidence": 0.8,
-                "category": "interest"}
-    return {"impact": "trivial", "reason": "no_profile_signal", "confidence": 0.9}
+    q = text if quote is None else quote
+    dec = hub_state_policy.adjudicate(text, q, kind, confidence, source="user",
+                                      structured=structured, quote_verified=True)
+    sem = dec["semantic"]
+    return {
+        "impact": dec["impact"],
+        "reason": f"{dec['reason']}:{sem.get('statement_type', '')}:{sem.get('subject', '')}",
+        "confidence": dec.get("confidence", 0.5),
+        "category": dec.get("category") or ("intent" if sem.get("statement_type") == "intent" else "interest"),
+        "action": dec.get("action"),
+        "statement_type": sem.get("statement_type"),
+        "subject": sem.get("subject"),
+        "topics": dec.get("topics") or [],
+        "decision": dec,
+    }
 
 
-def log_impact(db, event_id: int | None, conversation_id: str, grade: dict) -> None:
-    ensure_schema(db)
+def log_impact(db, event_id: int | None, conversation_id: str, grade: dict, *,
+               commit: bool = True, ensure: bool = True) -> None:
+    if ensure:
+        ensure_schema(db)
     db.execute(
         "insert into profile_impacts(event_id,conversation_id,impact,reason,confidence,created_at) "
         "values(?,?,?,?,?,?)",
         (event_id, conversation_id or "", grade["impact"], grade.get("reason", ""),
          float(grade.get("confidence", 0.5)), time.time()),
     )
-    db.commit()
+    if commit:
+        db.commit()
 
 
 def upsert_focus(db, topic: str, category: str, evidence: dict | None = None,
-                 stated_at: float | None = None, status: str = "active") -> int:
+                 stated_at: float | None = None, status: str = "active", *,
+                 commit: bool = True, ensure: bool = True) -> int:
     """Add/refresh a time-windowed recent focus item with verbatim evidence."""
-    ensure_schema(db)
+    if ensure:
+        ensure_schema(db)
     t = (topic or "").strip()[:200]
     if not t:
         return 0
@@ -150,7 +157,8 @@ def upsert_focus(db, topic: str, category: str, evidence: dict | None = None,
             (t, category, json.dumps(ev, ensure_ascii=False), stated_at, now, status, now),
         )
         rid = cur.lastrowid
-    db.commit()
+    if commit:
+        db.commit()
     return rid
 
 
@@ -228,29 +236,92 @@ def render_focus_block(focus: list[dict]) -> str:
 
 def apply_impact(db, event: str, quote: str, row_id: int | None = None,
                  conversation_id: str = "", event_id: int | None = None,
-                 stated_at: float | None = None) -> dict:
-    """Route one event by impact; uncertain core signals go to critic (C)."""
-    from memory_hub.managers import hub_review
+                 stated_at: float | None = None, kind: str = "",
+                 confidence: object = "high") -> dict:
+    """Route one event through the shared semantic policy.
+
+    Strong occurred state facts go through the same state writer used by
+    automatic maintenance; only non-state focus items and unresolved candidates
+    are written here (recent_focus / critic review queue).  This keeps one
+    decision path for the same fact across manual APIs and process_events.
+    """
+    from memory_hub.managers import hub_review, hub_state_policy
 
     ensure_schema(db)
-    grade = classify_event(event + " " + (quote or ""))
-    log_impact(db, event_id, conversation_id, grade)
-    impact = grade["impact"]
-    if impact == "trivial":
-        return {"impact": impact, "changed": False, "reason": grade["reason"]}
+    hub_state_policy.ensure_schema(db)
+    verified = None
+    if quote and conversation_id:
+        verified = hub_state_policy.verify_quote(db, conversation_id, [row_id] if row_id else [], quote)
+    decision = hub_state_policy.adjudicate(
+        event, quote or event, kind, confidence, source="user", structured=None,
+        quote_verified=(verified is not None) if conversation_id and quote else True,
+    )
+    sem = decision["semantic"]
+    grade = {
+        "impact": decision["impact"],
+        "reason": f"{decision['reason']}:{sem.get('statement_type', '')}:{sem.get('subject', '')}",
+        "confidence": decision.get("confidence", 0.5),
+    }
+    log_impact(db, event_id, conversation_id, grade, commit=True, ensure=False)
+    hub_state_policy.log_routing(
+        db, event_id=event_id, event_uid="", conversation_id=conversation_id or "",
+        event=event or "", quote=quote or "", decision=decision,
+        verified_row_id=verified["row_id"] if verified else None,
+    )
+    db.commit()
+    impact = decision["impact"]
+    action = decision["action"]
+    if impact == "trivial" or action == "ignore":
+        return {"impact": impact, "changed": False, "queued_for_critic": False,
+                "action": action, "reason": decision["reason"], "semantic": sem}
 
-    if impact == "recent_focus":
-        rid = upsert_focus(db, event[:120], grade.get("category", "interest"),
-                           evidence={"row_id": row_id, "quote": (quote or "")[:300], "at": stated_at},
-                           stated_at=stated_at)
-        return {"impact": impact, "changed": True, "focus_id": rid, "reason": grade["reason"]}
+    if impact == "recent_focus" or action == "focus":
+        rid = upsert_focus(db, (event or quote)[:120], decision.get("category") or "interest",
+                           evidence={"row_id": row_id, "quote": (quote or "")[:300], "at": stated_at,
+                                     "event_id": event_id, "statement_type": sem.get("statement_type"),
+                                     "action": action, "reason": decision["reason"]},
+                           stated_at=stated_at, commit=True, ensure=False)
+        return {"impact": impact, "changed": True, "focus_id": rid,
+                "reason": decision["reason"], "action": action, "semantic": sem}
 
-    # core_profile or uncertain core-level signal -> ask critic C to re-verify
+    if action == "state":
+        try:
+            from memory_hub.pipeline import state_maint
+            synthetic = {
+                "id": event_id, "conversation_id": conversation_id, "event": event,
+                "entities": "[]", "status": "", "source": "user", "quote": quote or "",
+                "row_ids": json.dumps([row_id] if row_id is not None else []),
+                "confidence": str(confidence or "high"), "model": "", "created_at": stated_at,
+                "kind": kind or "fact", "stated_at": stated_at, "event_ts": None,
+                "event_uid": "", "lifecycle": "active", "semantic": "",
+            }
+            changes, _status = state_maint.apply_state_candidate(db, synthetic, decision, verified)
+            if changes:
+                db.commit()
+                return {"impact": impact, "changed": True, "queued_for_critic": False,
+                        "state_changes": changes, "reason": decision["reason"],
+                        "action": action, "semantic": sem}
+        except Exception as exc:
+            hub_errors.alert("profile.apply_state", exc)
+            raise
+
+    # core_profile / uncertain candidates still unclear -> critic C re-verifies
     ev = {"row_id": row_id, "quote": (quote or "")[:300], "at": stated_at,
-          "conversation_id": conversation_id, "grade": grade}
+          "conversation_id": conversation_id, "event_id": event_id,
+          "grade": grade, "semantic": sem, "topics": decision.get("topics") or [],
+          "state_topic": decision.get("state_topic") or "", "needs_verification": True, "待核": True,
+          "event": event or ""}
+    state_topics = set(decision.get("topics") or []) | set(sem.get("event_topics") or [])
+    # A state review is only meaningful when the original user quote was
+    # verified at this call site; otherwise stay on the legacy generic review
+    # path (which still cannot write career/life states without a verbatim,
+    # occurred, self-attributed quote).
+    review_kind = ("state_review" if action == "review" and verified is not None and
+                   state_topics & set(hub_state_policy._MANAGED_TOPICS) else "profile_review")
     item_id = hub_review.enqueue(
-        db, "profile_review", event[:600], evidence=ev,
-        source_role="profile_synthesizer", confidence=float(grade.get("confidence", 0.5)),
+        db, review_kind, (event or quote)[:600], evidence=ev,
+        source_role="profile_synthesizer", confidence=float(decision.get("confidence", 0.5)),
+        ref_table="event_index" if event_id else None, ref_id=event_id,
     )
     return {"impact": impact, "changed": False, "queued_for_critic": bool(item_id),
-            "review_id": item_id, "reason": grade["reason"]}
+            "review_id": item_id, "reason": decision["reason"], "action": action, "semantic": sem}

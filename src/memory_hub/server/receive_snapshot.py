@@ -42,6 +42,10 @@ def relay(raw):
             r=cn.getresponse()
             if r.status!=200:raise ValueError('authorization or relay')
             data=json.loads(r.read(4194304))
+            if method=='tools/list' and isinstance(data.get('result'),dict):
+                allowed=set(hub_config.ALLOWED_RELAY_TOOLS)
+                catalog=data['result']
+                catalog['tools']=[tool for tool in catalog.get('tools',[]) if isinstance(tool,dict) and tool.get('name') in allowed]
             print(json.dumps(data,ensure_ascii=False,separators=(',',':')),flush=True)
         finally:cn.close()
 def receive():
@@ -64,8 +68,10 @@ def receive():
         with hub_config.file_lock(hub_config.LOCK_PATH):
             stats=ingest_batch(payload,sha)
         print(json.dumps({'ok':True,'sha256':sha,'stats':stats}),flush=True)
-        from memory_hub.managers import hub_wake
-        hub_wake.on_ingest(stats, reason='snapshot')
+        if not stats.get('replay') and any(
+                int(stats.get(k) or 0)>0 for k in ('new_rows','new_sessions','new_conflicts','changed_sessions')):
+            from memory_hub.managers import hub_wake
+            hub_wake.on_ingest(stats, reason='snapshot')
         return
     if hdr.startswith(b'PK'):
         from memory_hub.server.receive_legacy import main

@@ -11,7 +11,7 @@ sys.path.insert(0, str(BASE / "src"))
 
 from memory_hub import hub_config  # noqa: E402
 from memory_hub.managers import hub_finance  # noqa: E402
-from memory_hub.server import mcp_server  # noqa: E402
+from memory_hub.server import mcp_server, tools_catalog  # noqa: E402
 
 
 class FinanceBridgeTest(unittest.TestCase):
@@ -54,9 +54,11 @@ class FinanceBridgeTest(unittest.TestCase):
                 d = json.loads(res["content"][0]["text"])
                 self.assertEqual(d["snapshot"]["enabled"], False)
             names = [t["name"] for t in mcp_server.TOOLS]
-            self.assertIn("memory_finance_snapshot", names)
-            self.assertEqual(len(names), 17)
-            self.assertIn("finance_record", names)
+            self.assertEqual(len(names), 15)
+            self.assertNotIn("memory_finance_snapshot", names)
+            self.assertNotIn("finance_record", names)
+            finance = {t["name"] for t in tools_catalog.FINANCE_TOOLS}
+            self.assertEqual(finance, {"finance_record", "memory_finance_snapshot"})
 
     def test_record_entry_disabled_by_default(self):
         with mock.patch.object(hub_config, "FINANCE_WRITE_ENABLED", False):

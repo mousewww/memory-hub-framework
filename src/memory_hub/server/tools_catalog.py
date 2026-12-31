@@ -340,42 +340,14 @@ TOOLS.extend([
 ])
 
 TOOLS.append({
-    "name": "finance_record",
-    "description": (
-            "Structured, idempotent ledger write (disabled unless MEMORY_HUB_FINANCE_WRITE=1). "
-            "Pass parsed fields only: date, amount_yuan, account (name "
-            "or id), type, category, note. Repeating the same payload returns "
-            "replayed=true and never creates a duplicate. Uses the ledger's own Agent token, not memory credentials."
-        ),
-    "inputSchema": {"type": "object", "properties": {
-        "date": {"type": "string", "description": "YYYY-MM-DD"},
-        "amount_yuan": {"type": "number", "description": "Positive amount in yuan (converted to integer cents)"},
-        "account": {"type": "string", "description": "Account name or id from /api/v1/book, e.g. CreditCard"},
-        "type": {"type": "string", "enum": ["支出", "收入", "转账", "还款", "借款", "退款"]},
-        "category": {"type": "string", "description": "Category name"},
-        "note": {"type": "string", "description": "Short memo"},
-        "requestId": {"type": "string", "description": "Optional explicit idempotency key; default is a deterministic hash of the entry"}
-    }, "required": ["amount_yuan", "account"]},
-})
-
-TOOLS.append({
-    "name": "memory_finance_snapshot",
-    "description": (
-            "Read-only aggregate snapshot from the external ledger bridge "
-            "(disabled unless MEMORY_HUB_FINANCE_BRIDGE=1). Returns source/version/timestamp "
-            "plus total assets, debt and net — authoritative current figures, never raw entries and never writes to the ledger."
-        ),
-    "inputSchema": {"type": "object", "properties": {}},
-})
-
-TOOLS.append({
     "name": "memory_review",
     "description": (
             "Review the user-confirmation queue. action='list' or 'digest' "
             "returns uncertain items (AI hypotheses the user agreed to, "
-            "low-confidence events, conflicts) for the user to verify; "
-            "action='confirm'/'reject' applies a human decision to an item "
-            "id. Use this when the user confirms, denies, or retracts an inferred memory."
+            "low-confidence events, conflicts) for the user to verify. "
+            "action='confirm'/'reject' is a human decision and is rejected over MCP "
+            "unless MEMORY_HUB_MCP_REVIEW_DECISIONS=1; the human should run "
+            "`mh.py review --answer <ID> confirm|reject` instead."
         ),
     "inputSchema": {"type": "object", "properties": {
         "action": {"type": "string", "enum": ["list", "digest", "confirm", "reject"], "default": "list"},
@@ -409,3 +381,50 @@ TOOLS.append({
         "corrected_fact": {"type": "string", "description": "Corrected/confirmed fact from the user, shown on matching future queries."}
     }, "required": ["query", "verdict"]},
 })
+
+FINANCE_TOOLS = [
+    {
+        "name": "finance_record",
+        "description": (
+            "Post an explicitly requested transaction only. Never post from historical conversations or replay. "
+            "Assign a unique requestId per operation and reuse it on every retry. "
+            "Income and expense require category. Transfers, borrowing and repayment require toId. "
+            "Refunds require the original expense ID. Only repayments may include fees."
+        ),
+        "inputSchema": {"type": "object", "additionalProperties": False, "properties": {
+            "date": {"type": "string", "description": "YYYY-MM-DD"},
+            "amount_yuan": {"type": "number", "description": "Positive amount in yuan (converted to integer cents)"},
+            "account": {"type": "string", "description": "Account name or id from /api/v1/book, e.g. CreditCard"},
+            "type": {"type": "string", "enum": ["支出", "收入", "转账", "还款", "借款", "退款"]},
+            "category": {"type": "string", "description": "Category name"},
+            "note": {"type": "string", "description": "Short memo"},
+            "toId": {"type": "string", "description": "Destination account ID or unambiguous name"},
+            "fee_yuan": {"type": "number", "minimum": 0, "description": "Fee in yuan, exclusive with fee"},
+            "fee": {"type": "integer", "minimum": 0, "description": "Fee in integer cents, exclusive with fee_yuan"},
+            "originalId": {"type": "string", "pattern": "^[A-Za-z0-9_.-]{1,100}$", "description": "Original ledger expense ID"},
+            "requestId": {"type": "string", "pattern": "^[A-Za-z0-9_.-]{1,100}$", "description": "Stable ID for this one operation"}
+        }, "required": ["amount_yuan", "account", "type", "date", "requestId"]},
+    },
+    {
+        "name": "memory_finance_snapshot",
+        "description": (
+            "Read-only aggregate snapshot from the external ledger bridge "
+            "(disabled unless MEMORY_HUB_FINANCE_BRIDGE=1). Returns source/version/timestamp "
+            "and aggregate figures as of the snapshot. Never infer live numbers from chat history."
+        ),
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+]
+
+
+def available_tools() -> list[dict]:
+    """Advertise core tools plus opt-in finance bridge tools when configured."""
+    from pathlib import Path
+    from memory_hub import hub_config as cfg
+
+    can_read = cfg.FINANCE_BRIDGE_ENABLED and (
+        Path(cfg.FINANCE_SNAPSHOT_FILE).is_file() if cfg.FINANCE_SNAPSHOT_FILE else bool(cfg.FINANCE_SNAPSHOT_URL)
+    )
+    can_write = bool(cfg.FINANCE_WRITE_ENABLED and cfg.FINANCE_API_URL and cfg.FINANCE_AGENT_TOKEN)
+    gates = {"memory_finance_snapshot": can_read, "finance_record": can_write}
+    return list(TOOLS) + [t for t in FINANCE_TOOLS if gates[t["name"]]]

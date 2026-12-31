@@ -77,7 +77,11 @@ CREATE TABLE IF NOT EXISTS event_index (
     created_at REAL,
     kind TEXT DEFAULT '',
     stated_at REAL,
-    event_ts REAL
+    event_ts REAL,
+    event_uid TEXT NOT NULL DEFAULT '',
+    lifecycle TEXT NOT NULL DEFAULT 'active',
+    superseded_by TEXT NOT NULL DEFAULT '',
+    superseded_at REAL
 );
 CREATE VIRTUAL TABLE IF NOT EXISTS event_fts USING fts5(
     event, entities, status, quote, content='event_index', content_rowid='id', tokenize='trigram'
@@ -213,6 +217,8 @@ CREATE TABLE IF NOT EXISTS memory_states (
     source TEXT NOT NULL DEFAULT 'manual',
     source_conv_id TEXT NOT NULL DEFAULT '',
     source_row_id INTEGER,
+    source_event_id INTEGER,
+    source_event_uid TEXT NOT NULL DEFAULT '',
     quote TEXT NOT NULL DEFAULT '',
     note TEXT NOT NULL DEFAULT '',
     created_at REAL NOT NULL,

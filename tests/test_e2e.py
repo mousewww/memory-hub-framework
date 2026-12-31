@@ -95,6 +95,20 @@ class GoldenScenarioTest(unittest.TestCase):
 
                 with mock.patch("memory_hub.managers.hub_obs.emit", wraps=hub_obs.emit):
                     verdict = hub_critic.verify_item(db, rid, notify=False, use_agent=True, agent_fn=agent_fn)
+                # A verbatim but unrelated quote cannot authorize a profile change.
+                self.assertEqual(verdict["verdict"], "unsure")
+                self.assertFalse(db.execute("select 1 from memory_states where key='verified_change'").fetchone())
+                mid = db.execute(
+                    "insert into messages(conversation_id,external_id,seq,role,created_at,body) "
+                    "values('codex:A','departure',210,'user',?,'我今天正式离职了')", (t0 + 510,)
+                ).lastrowid
+                db.commit()
+
+                def supported_agent(system, prompt):
+                    return json.dumps({"verdict": "confirm",
+                                       "evidence": [{"row_id": mid, "quote": "我今天正式离职了"}]})
+
+                verdict = hub_critic.verify_item(db, rid, notify=False, use_agent=True, agent_fn=supported_agent)
                 self.assertEqual(verdict["verdict"], "confirm")
                 self.assertEqual(hub_review.pending(db), [])
                 st = db.execute("select value,source,quote from memory_states where key='verified_change'").fetchone()
@@ -129,9 +143,9 @@ class GoldenScenarioTest(unittest.TestCase):
                     hub_obs.emit(db, "e2e", "completed", {"messages": 202})
                 self.assertEqual(len(hub_obs.recent(db, run_id=run_id)), 1)
 
-                # 7. MCP read path returns 17 tools and profile block
+                # 7. MCP read path returns 15 core tools and profile block
                 tools = [t["name"] for t in mcp_server.TOOLS]
-                self.assertEqual(len(tools), 17)
+                self.assertEqual(len(tools), 15)
                 txt = mcp_server.handle_tool(dbp, "memory_profile", {})["content"][0]["text"]
                 self.assertIn("当前状态", txt)
 

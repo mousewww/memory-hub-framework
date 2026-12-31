@@ -1,0 +1,14 @@
+services:
+  memory-hub:
+    build: .
+    env_file: .env
+    environment:
+      MEMORY_HUB_HOST: 0.0.0.0
+      MEMORY_HUB_DATA: /data
+      MEMORY_HUB_DB: /data/hot-memory.db
+      MEMORY_HUB_BACKUPS: /data/backups
+    ports:
+      - "127.0.0.1:8765:8765"
+    volumes:
+      - ./data:/data
+    restart: unless-stopped

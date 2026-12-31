@@ -90,7 +90,9 @@ TOKEN = env("MEMORY_HUB_TOKEN", "")
 TZ_OFFSET_HOURS = env_int("MEMORY_HUB_TZ_OFFSET", 8)
 
 # Ingest allowlist
-ALLOWED_SOURCES = env_set("MEMORY_HUB_ALLOWED_SOURCES", "chatgpt,codex,workbuddy,dsh,qoder,opencode,claude-code")
+from memory_hub.core.source_adapters import adapter_names  # noqa: E402
+
+ALLOWED_SOURCES = env_set("MEMORY_HUB_ALLOWED_SOURCES", ",".join(adapter_names()))
 
 # ---------------------------------------------------------------------------
 # LLM / embedding configuration (vendor neutral; set in .env)

@@ -42,33 +42,42 @@ def _has_changes(res: dict) -> bool:
     return any(int(res.get(k) or 0) > 0 for k in keys)
 
 
+def _run_adapter(db, name: str, adapter) -> dict:
+    if adapter.handler == 'sqlite':
+        with db:
+            db.execute('begin immediate')
+            return run(db, adapter.path(), name)
+    if adapter.handler == 'jsonl' and adapter.module:
+        from importlib import import_module
+        return import_module(adapter.module).run(db=db)
+    return {}
+
+
 def main() -> None:
+    from memory_hub.core.source_adapters import ADAPTERS
+
     with closing(connect()) as db:
-        failures=[]
-        woke=False
-        for path,kind in [(hub_config.CLOUD_STATE_DB,'cloud-main'),(hub_config.CHATGPT_DB,'chatgpt'),(hub_config.OMNIHIST_DB,'omnihist')]:
+        failures = []
+        woke = False
+        for name, adapter in ADAPTERS.items():
+            if adapter.handler == 'origin':
+                continue
             try:
-                with db:
-                    db.execute('begin immediate')
-                    res=run(db,path,kind)
-                print(json.dumps({'source':kind,**res}))
+                res = _run_adapter(db, name, adapter)
+                print(json.dumps({'source': name, **res}))
                 if _has_changes(res):
-                    woke=True
+                    woke = True
             except Exception as e:
-                print(json.dumps({'source':kind,'error':type(e).__name__}));failures.append(kind)
-        try:
-            from memory_hub.pipeline import cc_sync
-            cc_stats = cc_sync.run(db=db)
-            print(json.dumps({'source': 'claude-code', **cc_stats}))
-            if _has_changes(cc_stats):
-                woke = True
-        except Exception as e:
-            from memory_hub.core import hub_errors
-            hub_errors.warn('sync.claude_code', e)
-            print(json.dumps({'source': 'claude-code', 'error': type(e).__name__}))
-            failures.append('claude-code')
+                from memory_hub.core import hub_errors
+                hub_errors.warn(f'sync.{name}', e)
+                print(json.dumps({'source': name, 'error': type(e).__name__}))
+                failures.append(name)
         if woke:
             from memory_hub.managers import hub_wake
             hub_wake.on_ingest(reason='sync')
-        if failures:raise SystemExit(1)
-if __name__=='__main__':main()
+        if failures:
+            raise SystemExit(1)
+
+
+if __name__ == '__main__':
+    main()

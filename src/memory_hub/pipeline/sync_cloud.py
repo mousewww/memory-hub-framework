@@ -48,8 +48,8 @@ def _run_adapter(db, name: str, adapter) -> dict:
             db.execute('begin immediate')
             return run(db, adapter.path(), name)
     if adapter.handler == 'jsonl' and adapter.module:
-        from importlib import import_module
-        return import_module(adapter.module).run(db=db)
+        from memory_hub.core import source_adapters
+        return source_adapters.load_module(adapter.module).run(db=db)
     return {}
 
 

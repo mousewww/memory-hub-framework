@@ -24,8 +24,9 @@ class SourceAdapterTest(unittest.TestCase):
         claude = source_adapters.get("claude-code")
         self.assertTrue(claude.experimental)
         self.assertEqual(claude.handler, "jsonl")
-        self.assertEqual(claude.module, "memory_hub.pipeline.cc_sync")
+        self.assertEqual(claude.module, "examples/adapters/claude_code/cc_sync.py")
         self.assertIsNone(source_adapters.get("codex").path())
+        self.assertTrue(callable(source_adapters.load_module(claude.module).run))
 
     def test_duplicate_or_empty_registration_rejected(self):
         with self.assertRaises(ValueError):

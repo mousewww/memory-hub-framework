@@ -133,23 +133,22 @@ def finish_recall(db,q,out,source,wanted,include_raw,max_chars,include_noise=Fal
 def _cc_progress(db):
     """Expose aggregate progress only. A desktop upload is not a server scan."""
     import json
-    from memory_hub.pipeline.cc_sync import projects_dir
     try:
         row=db.execute("select updated_at,cursor_val from sync_cursors where source='claude-code'").fetchone()
         if not row:
             return None
         at=float(row[0])
         cursor=json.loads(row[1])
-        root=projects_dir().resolve(strict=True)
-        if not root.is_dir():
+        if not isinstance(cursor,dict):
             return None
         files=pending=0
-        for path in root.glob('*/*.jsonl'):
-            if not path.is_file() or not path.resolve().is_relative_to(root):
+        for path_str,saved in cursor.items():
+            path=Path(path_str)
+            if not path.is_file():
                 continue
             files+=1
             info=path.stat()
-            saved=cursor.get(str(path.resolve()),{})
+            saved=saved if isinstance(saved,dict) else {}
             if info.st_size and (saved.get('file_id')!=f'{info.st_dev}:{info.st_ino}'
                                 or saved.get('offset')!=info.st_size):
                 pending+=1

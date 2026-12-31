@@ -10,8 +10,9 @@ BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE / "src"))
 
 from memory_hub import hub_schema  # noqa: E402
-from memory_hub.core import hub_ingest  # noqa: E402
-from memory_hub.pipeline import cc_sync  # noqa: E402
+from memory_hub.core import hub_ingest, source_adapters  # noqa: E402
+
+cc_sync = source_adapters.load_module("examples/adapters/claude_code/cc_sync.py")
 
 
 def _line(obj: dict) -> bytes:

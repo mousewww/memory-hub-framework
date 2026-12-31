@@ -10,9 +10,6 @@ class CollectorProgressTests(unittest.TestCase):
         tmp=tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root=Path(tmp.name)
-        p=patch('memory_hub.pipeline.cc_sync.projects_dir',return_value=self.root)
-        p.start()
-        self.addCleanup(p.stop)
 
     def test_no_cursor_legacy(self):
         self.assertIsNone(_cc_progress(self.db))

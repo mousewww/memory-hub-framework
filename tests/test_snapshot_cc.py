@@ -14,7 +14,9 @@ BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE / "src"))
 
 from memory_hub import hub_schema  # noqa: E402
-from memory_hub.pipeline import snapshot_cc  # noqa: E402
+from memory_hub.core import source_adapters  # noqa: E402
+
+snapshot_cc = source_adapters.load_module("examples/adapters/claude_code/snapshot_cc.py")
 
 
 class SnapshotCcTest(unittest.TestCase):
@@ -66,7 +68,7 @@ class SnapshotCcTest(unittest.TestCase):
                              stdout=json.dumps({"ok": True, "sha256": sha, "stats": {"new_rows": 2}}).encode(),
                              stderr=b"")
 
-        with mock.patch("memory_hub.pipeline.snapshot_cc.subprocess.run", side_effect=fake_run):
+        with mock.patch.object(snapshot_cc.subprocess, "run", side_effect=fake_run):
             res = snapshot_cc.upload(payload, host="example.test", key="/tmp/fake_key")
         self.assertEqual(res["stats"], {"new_rows": 2})
         with self.assertRaises(ValueError):

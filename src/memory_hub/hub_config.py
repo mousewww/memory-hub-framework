@@ -156,12 +156,6 @@ FINANCE_API_URL = env("MEMORY_HUB_FINANCE_API", "")
 FINANCE_AGENT_TOKEN = env("MEMORY_HUB_FINANCE_AGENT_TOKEN", "")
 
 
-def env_float(name: str, default: float) -> float:
-    try:
-        return float(os.environ.get(name, default))
-    except (TypeError, ValueError):
-        return default
-
 EMBED_BASE = env("EMBED_BASE", "")
 EMBED_KEY = env("EMBED_KEY", "")
 EMBED_MODEL = env("EMBED_MODEL", "")

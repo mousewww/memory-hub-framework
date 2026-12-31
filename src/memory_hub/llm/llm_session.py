@@ -222,6 +222,3 @@ def opencode_host(mode: str | None = None):
             _terminate(handle.proc)
 
 
-def wake_if_needed(mode: str | None = None) -> bool:
-    """True if the chosen mode requires an opencode binary at all."""
-    return (mode or hub_config.LLM_HOST_MODE) != "daemon" or shutil.which("opencode") is not None

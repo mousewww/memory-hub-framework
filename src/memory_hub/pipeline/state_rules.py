@@ -137,14 +137,6 @@ def find_place(text: str, ents: list[str]) -> str | None:
     return max(cands, key=len) if cands else None
 
 
-def action_kind(text: str) -> str | None:
-    if _ONBOARD_RE.search(text):
-        return "onboarding"
-    if _LEAVE_RE.search(text):
-        return "resignation"
-    return None
-
-
 def _parse_list(raw: Any) -> list:
     if isinstance(raw, list):
         return raw

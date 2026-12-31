@@ -49,36 +49,6 @@ def _candidates(name):
     return out
 
 
-def seed_from_states(db):
-    """Add suffix-stripped aliases for entity-like chunks in current states + observed typos."""
-    ensure_schema(db)
-    added = 0
-    try:
-        rows = db.execute(
-            "select value from memory_states where valid_to is null and domain in ('career','life','project','relationship')"
-        ).fetchall()
-    except sqlite3.Error:
-        rows = []
-    for r in rows:
-        val = r[0] if not hasattr(r, "keys") else r["value"]
-        for chunk in re.split(r"[｜|，,；;：:、（）()\s/]+", str(val or "")):
-            chunk = chunk.strip("。.；;：:·-—")
-            if not (2 <= len(chunk) <= 12):
-                continue
-            for c in _candidates(chunk):
-                if add_alias(db, c, chunk, "state_suffix"):
-                    added += 1
-    # Optional user-defined aliases from MEMORY_HUB_ALIASES (JSON list of
-    # {"alias": ..., "canonical": ..., "source": ...}). No defaults ship in the framework.
-    from memory_hub import hub_config
-    alias_file = hub_config.env("MEMORY_HUB_ALIASES")
-    if alias_file:
-        for item in json.loads(Path(alias_file).read_text(encoding="utf-8")):
-            if add_alias(db, item["alias"], item["canonical"], item.get("source", "user_config")):
-                added += 1
-    return {"added": added}
-
-
 def expand_query(db, query, limit=16):
     """Return related canonical/alias terms for entities mentioned in the query."""
     qn = norm(query)

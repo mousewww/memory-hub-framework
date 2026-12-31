@@ -240,24 +240,3 @@ def record_entry(payload: dict, *, require_operation: bool = False) -> dict:
         return {"ok": False, "error": type(exc).__name__, "requestId": request_id}
 
 
-def sync_focus(db) -> list[str]:
-    """Optionally derive a time-windowed recent_focus from a major ledger change."""
-    if not hub_config.FINANCE_BRIDGE_ENABLED:
-        return []
-    s = snapshot()
-    if not s.get("available"):
-        return []
-    from memory_hub.managers import hub_profile
-
-    out = []
-    for ch in s.get("recent_changes") or []:
-        if not isinstance(ch, dict):
-            continue
-        topic = str(ch.get("topic") or "").strip()
-        if topic and ch.get("major"):
-            rid = hub_profile.upsert_focus(db, topic[:120], "finance",
-                                           evidence={"source": s["source"], "version": s.get("version"),
-                                                     "quote": str(ch.get("summary") or "")[:200]})
-            if rid:
-                out.append(topic[:120])
-    return out

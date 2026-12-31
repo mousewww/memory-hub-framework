@@ -32,14 +32,6 @@ _SLOT_CUES = {
 }
 
 
-def _get(row: Any, key: str, default: Any = None) -> Any:
-    try:
-        value = row[key]
-    except (KeyError, IndexError, TypeError):
-        return default
-    return default if value is None else value
-
-
 def _as_dict(row: Any) -> dict:
     if isinstance(row, dict):
         return dict(row)
@@ -359,11 +351,6 @@ def render_pending_summary(db: sqlite3.Connection, limit: int = 6) -> str:
                      f"（{p.get('created_at_text')}）")
     return "\n".join(lines)
 
-
-def digest_mode_label(mode: Any) -> str:
-    m = str(mode or "").strip().lower()
-    return {"llm": "LLM 归纳摘要", "rule": "规则摘要", "stale": "过期摘要",
-            "manual": "手工笔记", "": "摘要"}.get(m, f"摘要({m})")
 
 def profile_header(db: sqlite3.Connection, current: str) -> str:
     from memory_hub.managers import hub_profile

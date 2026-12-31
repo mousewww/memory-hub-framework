@@ -129,11 +129,6 @@ def _l2_work(db: sqlite3.Connection, a: argparse.Namespace, timeout: float = 900
             "processed": int(res.get("processed") or 0), "failed": int(res.get("failed") or 0)}
 
 
-def run_l2_round(db: sqlite3.Connection, a: argparse.Namespace, timeout: float = 900) -> tuple[int, str, int]:
-    res = _l2_work(db, a, timeout)
-    return res["rc"], res["tail"], res["marked"]
-
-
 def _event_work(db: sqlite3.Connection, a: argparse.Namespace, targets: list[str], timeout: float = 900) -> dict:
     try:
         cf = hub_config.PROFILES_DIR / "v21_auto_event_cids.json"
@@ -153,11 +148,6 @@ def _event_work(db: sqlite3.Connection, a: argparse.Namespace, targets: list[str
         alert(f"v21 auto-ops event runner rc={rc} status={status}: {tail[-200:]}")
     return {**res, "rc": rc, "status": status, "tail": tail,
             "processed": int(res.get("processed") or 0), "failed": int(res.get("failed") or 0)}
-
-
-def run_event_round(db: sqlite3.Connection, a: argparse.Namespace, targets: list[str], timeout: float = 900) -> tuple[int, str]:
-    res = _event_work(db, a, targets, timeout)
-    return res["rc"], res["tail"]
 
 
 def daily_checks(db: sqlite3.Connection) -> dict:

@@ -310,38 +310,6 @@ def extract_json_obj(raw: str) -> dict:
             return json.loads(m.group(0))
         raise
 
-def build_conv_excerpt(msgs: list[tuple[str, str]], max_chars: int = 3600) -> str:
-    """Compact conversation excerpt prioritizing user intent and final assistant conclusions."""
-    if not msgs:
-        return ""
-    picked = []
-    if len(msgs) <= 12:
-        picked = msgs
-    else:
-        # Sample across the WHOLE conversation: head, evenly spaced middle, tail.
-        head, tail, slots = 2, 3, 6
-        picked = msgs[:head]
-        middle = msgs[head:len(msgs) - tail]
-        step = max(1, len(middle) / slots)
-        picked += [middle[int(i * step)] for i in range(slots) if int(i * step) < len(middle)]
-        picked += [("system", f"...(共 {len(msgs)} 条，中间为等距抽样)...")]
-        picked += msgs[-tail:]
-    lines = []
-    budget = max_chars
-    per_msg = max(240, max_chars // max(len(picked), 1))
-    for role, body in picked:
-        t = re.sub(r"\s+", " ", body).strip()
-        if len(t) > per_msg:
-            t = t[:per_msg] + "..."
-        line = f"[{role}] {t}"
-        if len(line) > budget:
-            line = line[:budget]
-        lines.append(line)
-        budget -= len(line) + 1
-        if budget <= 0:
-            break
-    return "\n".join(lines)
-
 def _call_json_retry(llm, system, prompt, max_tokens=4000, timeout=600, attempts=3):
     """Call the model and parse JSON; retry with a strict reminder when output is not JSON.
 

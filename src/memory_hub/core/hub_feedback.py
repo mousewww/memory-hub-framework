@@ -18,28 +18,6 @@ from memory_hub.core import hub_errors
 
 _WS = re.compile(r"\s+")
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS retrieval_feedback (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    at REAL NOT NULL,
-    query TEXT NOT NULL,
-    qnorm TEXT NOT NULL,
-    tool TEXT NOT NULL DEFAULT '',
-    verdict TEXT NOT NULL,
-    target_type TEXT NOT NULL DEFAULT 'query',
-    target_id TEXT NOT NULL DEFAULT '',
-    target_event_id INTEGER,
-    target_conversation_id TEXT NOT NULL DEFAULT '',
-    note TEXT NOT NULL DEFAULT '',
-    corrected_fact TEXT NOT NULL DEFAULT '',
-    active INTEGER NOT NULL DEFAULT 1,
-    source TEXT NOT NULL DEFAULT 'mcp'
-);
-CREATE INDEX IF NOT EXISTS idx_feedback_qnorm ON retrieval_feedback(qnorm, active);
-CREATE INDEX IF NOT EXISTS idx_feedback_target ON retrieval_feedback(target_type, target_id, active);
-"""
-
-
 def qnorm(q):
     return _WS.sub("", str(q or "").strip().lower())
 

@@ -1,4 +1,10 @@
 """MCP tool catalog (schemas and descriptions) for Memory Hub."""
+from __future__ import annotations
+
+import importlib
+import importlib.util
+import sys
+from pathlib import Path
 
 TOOLS = [
     {
@@ -145,6 +151,8 @@ TOOLS.append({
         "source":{"type":"string","enum":["user","ai","mixed"]},
         "from_date":{"type":"string"},
         "to_date":{"type":"string"},
+        "include_review":{"type":"boolean","default":False,
+                          "description":"Include pending/quarantined or unverified-source events (labelled non-personal)."},
         "limit":{"type":"integer","default":10}
     },"required":[]}
 })
@@ -417,14 +425,112 @@ FINANCE_TOOLS = [
 ]
 
 
+_PLUGIN_TOOLS: dict[str, dict] = {}
+_PLUGIN_HANDLERS: dict[str, tuple] = {}
+_PLUGIN_LOADED: set[str] = set()
+
+
+def register_tool(spec: dict, handler, *, available=None) -> dict:
+    """Register an optional external tool without editing the core catalog.
+
+    ``spec`` is an MCP tool schema (name/description/inputSchema); ``handler``
+    is called as ``handler(db_path, args) -> {"content": [...]}``; optional
+    ``available() -> bool`` gates listing/readiness and must fail closed.
+    """
+    name = str(spec.get("name") or "").strip() if isinstance(spec, dict) else ""
+    if not name or not callable(handler):
+        raise ValueError("invalid tool registration")
+    if not spec.get("description") or not isinstance(spec.get("inputSchema"), dict):
+        raise ValueError("incomplete tool spec")
+    if any(t.get("name") == name for t in TOOLS + FINANCE_TOOLS) or name in _PLUGIN_TOOLS:
+        raise ValueError(f"duplicate tool: {name}")
+    if available is not None and not callable(available):
+        raise ValueError("available must be callable")
+    item = dict(spec)
+    item["name"] = name
+    _PLUGIN_TOOLS[name] = item
+    _PLUGIN_HANDLERS[name] = (handler, available)
+    return item
+
+
+def _ensure_plugins_loaded(reset: bool = False) -> None:
+    from memory_hub import hub_config as cfg
+    from memory_hub.core import hub_errors
+
+    if reset:
+        _PLUGIN_LOADED.clear()
+    for ref in getattr(cfg, "TOOL_PLUGINS", []) or []:
+        ref = str(ref).strip()
+        if not ref or ref in _PLUGIN_LOADED:
+            continue
+        before = set(_PLUGIN_TOOLS)
+        loaded_name = ""
+        try:
+            if ref.endswith(".py"):
+                path = Path(ref).expanduser()
+                spec = importlib.util.spec_from_file_location(
+                    "memory_hub_tool_plugin_" + path.stem, path)
+                if spec is None or spec.loader is None:
+                    raise ImportError(f"cannot load tool plugin: {ref}")
+                mod = importlib.util.module_from_spec(spec)
+                loaded_name = spec.name
+                sys.modules[spec.name] = mod
+                spec.loader.exec_module(mod)
+            else:
+                importlib.import_module(ref)
+        except Exception as exc:
+            for name in list(_PLUGIN_TOOLS):
+                if name not in before:
+                    _PLUGIN_TOOLS.pop(name, None)
+                    _PLUGIN_HANDLERS.pop(name, None)
+            if loaded_name:
+                sys.modules.pop(loaded_name, None)
+            hub_errors.warn("tools.plugin", exc)
+            continue
+        _PLUGIN_LOADED.add(ref)
+
+
+def _plugin_available(name: str) -> bool:
+    entry = _PLUGIN_HANDLERS.get(name)
+    if entry is None:
+        return False
+    _, available = entry
+    if available is None:
+        return True
+    try:
+        return bool(available())
+    except Exception:
+        return False
+
+
+def has_plugin_tool(name: str) -> bool:
+    _ensure_plugins_loaded()
+    return name in _PLUGIN_HANDLERS
+
+
+def call_plugin_tool(name: str, db_path: Path, args: dict) -> dict:
+    _ensure_plugins_loaded()
+    entry = _PLUGIN_HANDLERS.get(name)
+    if entry is None:
+        raise ValueError(f"Unknown tool: {name}")
+    if not _plugin_available(name):
+        raise OSError(f"Tool unavailable: {name}")
+    handler, _ = entry
+    result = handler(db_path, args if isinstance(args, dict) else {})
+    if not isinstance(result, dict) or "content" not in result:
+        raise ValueError(f"invalid tool result: {name}")
+    return result
+
+
 def available_tools() -> list[dict]:
-    """Advertise core tools plus opt-in finance bridge tools when configured."""
-    from pathlib import Path
+    """Advertise core tools plus opt-in finance bridge and registered plugin tools."""
     from memory_hub import hub_config as cfg
 
+    _ensure_plugins_loaded()
     can_read = cfg.FINANCE_BRIDGE_ENABLED and (
         Path(cfg.FINANCE_SNAPSHOT_FILE).is_file() if cfg.FINANCE_SNAPSHOT_FILE else bool(cfg.FINANCE_SNAPSHOT_URL)
     )
     can_write = bool(cfg.FINANCE_WRITE_ENABLED and cfg.FINANCE_API_URL and cfg.FINANCE_AGENT_TOKEN)
     gates = {"memory_finance_snapshot": can_read, "finance_record": can_write}
-    return list(TOOLS) + [t for t in FINANCE_TOOLS if gates[t["name"]]]
+    extra = [_PLUGIN_TOOLS[n] for n in _PLUGIN_TOOLS if _plugin_available(n)]
+    return list(TOOLS) + [t for t in FINANCE_TOOLS if gates[t["name"]]] + extra

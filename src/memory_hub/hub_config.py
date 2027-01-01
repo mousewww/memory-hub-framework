@@ -167,6 +167,10 @@ ALLOWED_RELAY_TOOLS = env_list(
     "memory_search_exact,memory_read_original,memory_sync_status,"
     "memory_state,memory_tree,memory_save",
 )
+# Optional private extension modules (comma-separated dotted modules or .py
+# paths) that register extra MCP tools via tools_catalog.register_tool.
+# Empty by default so the public core exposes only its built-in tools.
+TOOL_PLUGINS = env_list("MEMORY_HUB_TOOL_PLUGINS", "")
 SYSTEMD_UNITS = env_list("MEMORY_HUB_UNITS", "")
 
 

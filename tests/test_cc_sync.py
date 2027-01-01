@@ -36,7 +36,7 @@ class CcSyncTest(unittest.TestCase):
         self.td.cleanup()
 
     def _write(self, name: str, records: list[dict], trailing: bytes = b"") -> Path:
-        slug = self.projects / "C--Users-78262"
+        slug = self.projects / "C--Users-demo"
         slug.mkdir(parents=True, exist_ok=True)
         path = slug / name
         path.write_bytes(b"".join(_line(r) for r in records) + trailing)

@@ -169,9 +169,14 @@ def harvest_conversations(db, *, limit: int = 500) -> dict:
     """Detect natural user corrections without asking the user to label anything."""
     emitted = 0
     queued = 0
+    mcols = {r[1] for r in db.execute("pragma table_info(messages)")}
+    prov = "coalesce(m.provenance,'')" if "provenance" in mcols else "''"
     rows = db.execute(
-        "select id, conversation_id, body from messages "
-        "where role='user' and is_noise=0 order by id desc limit ?", (limit,)
+        "select m.id as id, m.conversation_id as conversation_id, m.body as body "
+        "from messages m join conversations c on c.id=m.conversation_id "
+        "where m.role='user' and m.is_noise=0 "
+        f"and (c.source<>'claude-code' or {prov}='human_explicit') "
+        "order by m.id desc limit ?", (limit,)
     ).fetchall()
     from memory_hub.core import fast_read
     try:

@@ -1,6 +1,7 @@
 """Bounded literal search, stable original-message paging and read-only connections."""
 import sqlite3,re,time,datetime as dt
 from pathlib import Path
+from memory_hub.core import provenance as _prov
 TZ=dt.timezone(dt.timedelta(hours=8))
 def reader(path):
     d=sqlite3.connect(Path(path).resolve().as_uri()+'?mode=ro',uri=True,timeout=8)
@@ -54,8 +55,10 @@ def search_exact(db,args):
     ids=select_hits(db,args,q,limit+1,offset)
     if not ids:return preview('No matching available raw messages.',budget)
     lines=[];used=0
+    mcols={r[1] for r in db.execute('pragma table_info(messages)')}
+    prov_sel=",coalesce(m.provenance,'') provenance" if 'provenance' in mcols else ",'' provenance"
     for j,mid in enumerate(ids[:limit]):
-        r=db.execute("""select m.id,m.seq,m.role,m.created_at,m.body,c.source,c.title,c.id cid
+        r=db.execute("""select m.id,m.seq,m.role,m.created_at,m.body,c.source,c.title,c.id cid"""+prov_sel+"""
         from messages m join conversations c on c.id=m.conversation_id where m.id=?""",(mid,)).fetchone()
         if not r:continue
         room=budget-used-(2 if lines else 0)
@@ -63,6 +66,8 @@ def search_exact(db,args):
         body=r['body'];idx=body.lower().find(q.lower()) if q else 0
         idx=max(0,idx)
         short=f"row={mid} seq={r['seq']} {r['role']} {r['source']}"
+        if r['source']=='claude-code':
+            short+=" provenance="+_prov.short_label(r['provenance'] or ('assistant' if r['role']=='assistant' else 'unknown'))
         head=f"[{short} {fmt(r['created_at'])} id={r['cid']}]"
         if len(head)+75>room:head=f'[{short}]'
         if len(head)+max(1,len(q))>room:head=''
@@ -83,15 +88,28 @@ def read_original(db,args):
     row=int(args['row_id'])
     start=max(0,int(args.get('char_offset',0)))
     n=cap(args.get('max_chars',5000),1,16000)
-    r=db.execute("""select conversation_id,seq,role,created_at,length(body) size,substr(body,?,?) part
+    mcols={r[1] for r in db.execute('pragma table_info(messages)')}
+    prov_sel=",coalesce(provenance,'') provenance" if 'provenance' in mcols else ",'' provenance"
+    r=db.execute("""select conversation_id,seq,role,created_at,length(body) size,substr(body,?,?) part"""+prov_sel+"""
     from messages where id=?""",(start+1,n,row)).fetchone()
     if r is None:raise ValueError('unknown row')
     end=start+len(r['part'])
-    return {
+    out={
         'row_id':row,'conversation_id':r['conversation_id'],'seq':r['seq'],'role':r['role'],
         'date':fmt(r['created_at']),'char_offset':start,
         'next_offset':end if end<r['size'] else None,'total_chars':r['size'],'text':r['part'],
     }
+    try:
+        src=db.execute('select source from conversations where id=?',(r['conversation_id'],)).fetchone()
+        src=src['source'] if src else ''
+    except sqlite3.Error:
+        src=''
+    if src=='claude-code':
+        pv=r['provenance'] or ('assistant' if r['role']=='assistant' else 'unknown')
+        out['provenance']=pv
+        out['provenance_label']=_prov.message_label(pv)
+        out['personal_evidence']=(r['role']=='user' and pv=='human_explicit')
+    return out
 def drilldown_conversation(db,conversation_id,around_seq=None,window=2,max_chars=2500,include_noise=False):
     budget=cap(max_chars,1,16000)
     c=db.execute('select title,source,msg_count from conversations where id=?',(conversation_id,)).fetchone()
@@ -104,10 +122,15 @@ def drilldown_conversation(db,conversation_id,around_seq=None,window=2,max_chars
     if not include_noise:
         cols={r[1] for r in db.execute('pragma table_info(messages)')}
         if 'is_noise' in cols:tail+=' and coalesce(is_noise,0)=0'
+    mcols={r[1] for r in db.execute('pragma table_info(messages)')}
+    prov_sel=",coalesce(provenance,'') provenance" if 'provenance' in mcols else ",'' provenance"
     rows=db.execute(
-        'select id,seq,role,created_at,substr(body,1,?) body from messages '
+        'select id,seq,role,created_at,substr(body,1,?) body'+prov_sel+' from messages '
         'where conversation_id=? '+tail+' order by seq,id limit 17',[budget+1,*params]).fetchall()
     head=preview(f"# {c['source']} · {c['title']} ({c['msg_count']})",min(110,budget//6))
+    if c['source']=='claude-code':
+        note=_prov.label_suffix(db,conversation_id,'claude-code')
+        if note:head=(head+"\n"+note)[:budget]
     if not rows:return (head+'\nNo raw messages in requested range.')[:budget]
     focus=next((i for i,r in enumerate(rows) if r['seq']==around_seq),0)
     priority=sorted(range(len(rows)),key=lambda i:abs(focus-i))
@@ -115,7 +138,11 @@ def drilldown_conversation(db,conversation_id,around_seq=None,window=2,max_chars
     for i in priority:
         r=rows[i]
         if chunks and space<98:break
-        meta=f"[row={r['id']} seq={r['seq']} {r['role']} {fmt(r['created_at'])}]\n"
+        tag=''
+        if c['source']=='claude-code':
+            pv=r['provenance'] or ('assistant' if r['role']=='assistant' else 'unknown')
+            tag=' prov='+_prov.short_label(pv)
+        meta=f"[row={r['id']} seq={r['seq']} {r['role']} {fmt(r['created_at'])}{tag}]\n"
         room=min(space-1,max(110,int(budget*.60))) if len(rows)>1 and i==focus else space-1
         block=preview(meta+r['body'],room)
         chunks[i]=block;space-=len(block)+1

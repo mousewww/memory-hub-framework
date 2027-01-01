@@ -32,20 +32,49 @@ def build_payload(db_path: Path | None = None) -> dict:
             "where source='claude-code' order by id"
         ).fetchall()
         conversations = []
+        provenance = {}
+        mcols = {r[1] for r in db.execute("pragma table_info(messages)")}
+        has_prov = {"provenance", "prompt_source", "turn_origin", "entrypoint", "transport"} <= mcols
         for c in convs:
-            rows = db.execute(
-                "select external_id, seq, role, created_at, body from messages "
-                "where conversation_id=? order by seq, id", (c["id"],)
-            ).fetchall()
+            if has_prov:
+                rows = db.execute(
+                    "select external_id, seq, role, created_at, body, provenance, prompt_source, "
+                    "turn_origin, entrypoint, transport from messages "
+                    "where conversation_id=? order by seq, id", (c["id"],)
+                ).fetchall()
+            else:
+                rows = db.execute(
+                    "select external_id, seq, role, created_at, body from messages "
+                    "where conversation_id=? order by seq, id", (c["id"],)
+                ).fetchall()
+            # Message arrays stay exactly 5 fields so an old receiver can ingest
+            # them unchanged; provenance travels in the optional top-level map.
             msgs = [[r["external_id"], int(r["seq"]), r["role"], r["created_at"], r["body"]] for r in rows]
             if msgs:
                 conversations.append(["claude-code", c["external_id"], c["title"],
                                       c["created_at"], c["updated_at"], msgs])
+                if has_prov:
+                    pmap = {}
+                    for r in rows:
+                        if r["role"] == "assistant":
+                            continue
+                        pmap[r["external_id"]] = {
+                            "provenance": r["provenance"] or "unknown",
+                            "prompt_source": r["prompt_source"] or "",
+                            "turn_origin": r["turn_origin"] or "",
+                            "entrypoint": r["entrypoint"] or "",
+                            "transport": r["transport"] or "",
+                        }
+                    if pmap:
+                        provenance[c["id"]] = pmap
         row = db.execute("select count(*) from messages").fetchone()
         total = int(row[0]) if row else 0
         latest = db.execute("select max(created_at) from messages").fetchone()
         coverage = {"claude-code": [max(1, total), latest[0] if latest else None]}
-    return {"v": 2, "parent": "", "conversations": conversations, "coverage": coverage}
+    payload = {"v": 2, "parent": "", "conversations": conversations, "coverage": coverage}
+    if provenance:
+        payload["provenance"] = provenance
+    return payload
 
 
 def encode(payload: dict) -> tuple[bytes, str]:

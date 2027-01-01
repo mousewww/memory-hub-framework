@@ -152,6 +152,14 @@ def record_endorsement(db, conversation_id: str, user_row_id: int, user_text: st
     own_tx = not db.in_transaction
     ensure_schema(db)
     try:
+        # CC role=user can be an agent. Only explicit human provenance endorses.
+        conv = db.execute("select source from conversations where id=?", (conversation_id,)).fetchone()
+        if conv and conv[0] == "claude-code":
+            cols = {r[1] for r in db.execute("pragma table_info(messages)")}
+            if "provenance" not in cols or not db.execute(
+                "select 1 from messages where id=? and conversation_id=? and role='user' and provenance='human_explicit'",
+                (user_row_id, conversation_id)).fetchone():
+                return None
         strength = classify_confirmation(user_text)
         if not strength:
             return None
@@ -230,10 +238,15 @@ def collect_signals(db, max_low_conf: int = 5) -> dict:
     ensure_schema(db)
     added = 0
     try:
+        cols = {r[1] for r in db.execute("pragma table_info(event_index)")}
+        conds = ["(confidence is null or lower(confidence) in ('low','uncertain'))", "event<>''"]
+        if "lifecycle" in cols:
+            conds.append("coalesce(lifecycle,'active')='active'")
+        if "evidence_provenance" in cols:
+            conds.append("coalesce(evidence_provenance,'') not in ('programmatic','system','unknown')")
         rows = db.execute(
-            "select id, event, quote, confidence, stated_at from event_index "
-            "where (confidence is null or lower(confidence) in ('low','uncertain')) "
-            "and event<>'' order by id desc limit ?", (max_low_conf,)
+            "select id, event, quote, confidence, stated_at from event_index where "
+            + " and ".join(conds) + " order by id desc limit ?", (max_low_conf,)
         ).fetchall()
         for r in rows:
             prop = (r["event"] or "")[:600]

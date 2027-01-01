@@ -16,7 +16,7 @@ import time
 from pathlib import Path
 
 from memory_hub import hub_config
-from memory_hub.core import hub_errors, hub_ingest
+from memory_hub.core import hub_errors, hub_ingest, provenance
 from memory_hub.pipeline import secret_scan
 
 SOURCE = "claude-code"
@@ -84,8 +84,7 @@ def _blocks(content) -> list[dict]:
     return [b for b in content if isinstance(b, dict)]
 
 
-def extract_message(record: dict) -> tuple[str, str, float | None, str] | None:
-    """Return (external_id, role, epoch_ts, redacted_text) for dialogue records only."""
+def _extract_core(record: dict):
     if not isinstance(record, dict):
         return None
     rtype = record.get("type")
@@ -111,6 +110,35 @@ def extract_message(record: dict) -> tuple[str, str, float | None, str] | None:
     if not isinstance(mid, str) or not mid:
         mid = "sha:" + hashlib.sha256(json.dumps(record, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:32]
     return mid, rtype, _iso_epoch(record.get("timestamp")), body
+
+
+def extract_message(record: dict) -> tuple[str, str, float | None, str] | None:
+    """Return legacy (external_id, role, epoch_ts, redacted_text) for callers.
+
+    Kept stable for the existing Windows sync script and old receivers.
+    """
+    got = _extract_core(record)
+    return got
+
+
+def extract_record(record: dict):
+    """Return (id, role, epoch_ts, redacted_text, provenance_metadata) or None.
+
+    ``provenance_metadata`` contains only non-sensitive routing fields and is
+    persisted alongside the raw message; it never changes message identity.
+    """
+    got = _extract_core(record)
+    if got is None:
+        return None
+    mid, role, stamp, body = got
+    meta = provenance.metadata_from_record(record)
+    if role == "assistant":
+        meta["provenance"] = provenance.ASSISTANT
+    else:
+        meta["provenance"] = provenance.classify_values(
+            meta.get("prompt_source"), meta.get("turn_origin"),
+            meta.get("entrypoint"), meta.get("transport"))
+    return mid, role, stamp, body, meta
 
 
 def _load_cursor(db) -> dict:
@@ -176,16 +204,16 @@ def sync_file(db, path: Path, cursor: dict, stats: dict) -> None:
             continue
         if isinstance(record, dict) and isinstance(record.get("sessionId"), str) and record["sessionId"]:
             session = record["sessionId"]
-        extracted = extract_message(record)
+        extracted = extract_record(record)
         if extracted is None:
             continue
-        mid, role, stamp, body = extracted
+        mid, role, stamp, body, meta = extracted
         if mid in seen:
             continue
         seen.add(mid)
         if not title and role == "user":
             title = body[:80].replace("\n", " ")
-        msgs.append((mid, len(msgs), role, stamp, body))
+        msgs.append((mid, len(msgs), role, stamp, body, meta))
 
     if msgs:
         stamps = [m[3] for m in msgs if m[3] is not None]

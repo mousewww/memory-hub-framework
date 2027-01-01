@@ -29,12 +29,24 @@ def build_rule_digest(db: sqlite3.Connection) -> int:
     ).fetchall()
     count = 0
     for c in rows:
-        msgs = db.execute(
-            "SELECT role, body FROM messages WHERE conversation_id = ? ORDER BY seq",
-            (c["id"],),
-        ).fetchall()
-        user_msgs = [m["body"].strip().replace("\n", " ") for m in msgs if m["role"] == "user" and m["body"].strip()]
-        asst_msgs = [m["body"].strip().replace("\n", " ") for m in msgs if m["role"] == "assistant" and m["body"].strip()]
+        mcols = {r[1] for r in db.execute("pragma table_info(messages)")}
+        if "provenance" in mcols:
+            msgs = db.execute(
+                "SELECT role, body, coalesce(provenance,'') FROM messages WHERE conversation_id = ? ORDER BY seq",
+                (c["id"],),
+            ).fetchall()
+        else:
+            msgs = [(r["role"], r["body"], "") for r in db.execute(
+                "SELECT role, body FROM messages WHERE conversation_id = ? ORDER BY seq", (c["id"],)).fetchall()]
+        if c["source"] == "claude-code":
+            user_msgs = [m[1].strip().replace("\n", " ") for m in msgs
+                         if m[0] == "user" and m[1].strip() and (m[2] or "unknown") == "human_explicit"]
+            task_msgs = [m[1].strip().replace("\n", " ") for m in msgs
+                         if m[0] == "user" and m[1].strip() and (m[2] or "unknown") != "human_explicit"]
+        else:
+            user_msgs = [m[1].strip().replace("\n", " ") for m in msgs if m[0] == "user" and m[1].strip()]
+            task_msgs = []
+        asst_msgs = [m[1].strip().replace("\n", " ") for m in msgs if m[0] == "assistant" and m[1].strip()]
         first_u = user_msgs[0][:140] if user_msgs else ""
         last_u = user_msgs[-1][:100] if len(user_msgs) > 1 else ""
         last_a = asst_msgs[-1][:140] if asst_msgs else ""
@@ -43,9 +55,13 @@ def build_rule_digest(db: sqlite3.Connection) -> int:
             parts.append(f"起意: {first_u}")
         if last_u and last_u != first_u:
             parts.append(f"后续: {last_u}")
+        if task_msgs:
+            parts.append(f"程序任务指令(非本人陈述): {task_msgs[0][:120]}")
         if last_a:
             parts.append(f"结论片段: {last_a}")
-        summary = " | ".join(parts)[:320]
+        summary = " | ".join(parts)[:360]
+        if c["source"] == "claude-code" and task_msgs and "来源标注" not in summary:
+            summary += "【含程序任务/非人工来源，不作个人事实】"
         # Extract simple entities: capitalized terms, file paths, domains, Chinese bracketed terms
         blob = " ".join(user_msgs[:3])[:1000]
         entities = sorted(set(re.findall(r"[A-Za-z][A-Za-z0-9_.-]{2,24}|「[^」]{2,14}」", blob)))[:10]

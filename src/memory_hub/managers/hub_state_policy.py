@@ -466,37 +466,53 @@ def verify_quote(db: sqlite3.Connection, conversation_id: str, row_ids: Any, quo
             clean_ids.append(int(rid))
         except (TypeError, ValueError):
             continue
-    cols = "id,conversation_id,role,body,created_at"
+    mcols = {r[1] for r in db.execute("pragma table_info(messages)")}
+    prov = "coalesce(m.provenance,'')" if "provenance" in mcols else "''"
+    cols = f"m.id,m.conversation_id,m.role,m.body,m.created_at,c.source,{prov} as provenance"
+    base = " from messages m left join conversations c on c.id=m.conversation_id "
+
+    def field(r, name, idx):
+        try:
+            return r[name]
+        except (KeyError, IndexError, TypeError):
+            return r[idx]
+
+    def eligible(r):
+        role = field(r, "role", 2)
+        source = field(r, "source", 5)
+        rprov = field(r, "provenance", 6) or ""
+        if role != "user":
+            return False
+        if source == "claude-code" and rprov != "human_explicit":
+            return False
+        return True
+
     if clean_ids:
         marks = ",".join("?" for _ in clean_ids)
         rows = db.execute(
-            f"select {cols} from messages where coalesce(is_noise,0)=0 and id in ({marks}) order by id", tuple(clean_ids)
+            f"select {cols}{base}where coalesce(m.is_noise,0)=0 and m.id in ({marks}) order by m.id",
+            tuple(clean_ids),
         ).fetchall()
         for r in rows:
-            role = r["role"] if hasattr(r, "keys") else r[2]
-            body = r["body"] if hasattr(r, "keys") else r[3]
-            conv = r["conversation_id"] if hasattr(r, "keys") else r[1]
-            if role != "user" or (conversation_id and conv != conversation_id):
+            body = field(r, "body", 3)
+            conv = field(r, "conversation_id", 1)
+            if not eligible(r) or (conversation_id and conv != conversation_id):
                 continue
             if qn in _norm_evidence(body) and _safe_context(quote, body):
-                return {"row_id": r["id"] if hasattr(r, "keys") else r[0],
-                        "conversation_id": conv, "body": body,
-                        "created_at": r["created_at"] if hasattr(r, "keys") else r[4],
-                        "quote": quote}
+                return {"row_id": field(r, "id", 0), "conversation_id": conv, "body": body,
+                        "created_at": field(r, "created_at", 4), "quote": quote}
         # An explicit pointer that mismatches must not silently bind to another row.
         return None
     rows = db.execute(
-        f"select {cols} from messages where conversation_id=? and role='user' and coalesce(is_noise,0)=0 order by id desc",
+        f"select {cols}{base}where m.conversation_id=? and m.role='user' "
+        "and coalesce(m.is_noise,0)=0 order by m.id desc",
         (conversation_id,),
     ).fetchall()
     for r in rows:
-        role = r["role"] if hasattr(r, "keys") else r[2]
-        body = r["body"] if hasattr(r, "keys") else r[3]
-        if role == "user" and qn in _norm_evidence(body) and _safe_context(quote, body):
-            return {"row_id": r["id"] if hasattr(r, "keys") else r[0],
-                    "conversation_id": r["conversation_id"] if hasattr(r, "keys") else r[1],
-                    "body": body, "created_at": r["created_at"] if hasattr(r, "keys") else r[4],
-                    "quote": quote}
+        body = field(r, "body", 3)
+        if eligible(r) and qn in _norm_evidence(body) and _safe_context(quote, body):
+            return {"row_id": field(r, "id", 0), "conversation_id": field(r, "conversation_id", 1),
+                    "body": body, "created_at": field(r, "created_at", 4), "quote": quote}
     return None
 
 

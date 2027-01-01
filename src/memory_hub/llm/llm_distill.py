@@ -65,9 +65,16 @@ def _distill_one(c, msgs, llm, db_path=None):
     """
     llm = {**llm, "session_id": session_for(c["id"])}
     norm_msgs = [(m[0], m[1], _facade._norm_quote(m[2] or "")) for m in msgs]
-    clean_msgs = [(m[0], m[1], m[2], m[3]) for m in msgs if not (len(m) > 4 and m[4])]
+    # Insert order: seq, role, body, created_at, is_noise[, provenance]
+    clean_msgs = []
+    for m in msgs:
+        noise = m[4] if len(m) > 4 else 0
+        if noise:
+            continue
+        prov = m[5] if len(m) > 5 else ""
+        clean_msgs.append((m[0], m[1], m[2], m[3], prov))
     head = f"来源: {c['source']}\n标题: {c['title']}\n时间: {fmt_ts(c['updated_at'])}\n"
-    segs = _facade.transcript_segments(clean_msgs)
+    segs = _facade.transcript_segments(clean_msgs, source=c.get("source", ""))
     if len(segs) <= 1:
         prompt = head + "完整对话原文:\n" + (segs[0] if segs else "")
         try:
@@ -194,14 +201,19 @@ def distill_l2(db: sqlite3.Connection, limit: int = 0, workers: int = 4, only_mi
     for c in targets:
         try:
             msgs = db.execute(
-                "SELECT seq, role, body, created_at, coalesce(is_noise,0) FROM messages WHERE conversation_id = ? ORDER BY seq",
-                (c["id"],),
+                "SELECT seq, role, body, created_at, coalesce(is_noise,0), coalesce(provenance,'') "
+                "FROM messages WHERE conversation_id = ? ORDER BY seq", (c["id"],),
             ).fetchall()
         except sqlite3.OperationalError:
-            msgs = [tuple(m) + (0,) for m in db.execute(
-                "SELECT seq, role, body, created_at FROM messages WHERE conversation_id = ? ORDER BY seq",
-                (c["id"],),
-            ).fetchall()]
+            try:
+                msgs = [tuple(m) + ("",) for m in db.execute(
+                    "SELECT seq, role, body, created_at, coalesce(is_noise,0) FROM messages "
+                    "WHERE conversation_id = ? ORDER BY seq", (c["id"],)).fetchall()]
+            except sqlite3.OperationalError:
+                msgs = [tuple(m) + (0, "") for m in db.execute(
+                    "SELECT seq, role, body, created_at FROM messages WHERE conversation_id = ? ORDER BY seq",
+                    (c["id"],),
+                ).fetchall()]
         if not msgs:
             continue
         title = c["title"]
@@ -210,7 +222,7 @@ def distill_l2(db: sqlite3.Connection, limit: int = 0, workers: int = 4, only_mi
             title = (first_user or c["id"])[:60]
         cd = {"id": c["id"], "source": c["source"], "title": title,
               "updated_at": c["updated_at"], "content_hash": c["content_hash"]}
-        jobs.append((cd, [tuple(m[:5]) for m in msgs]))
+        jobs.append((cd, [tuple(m[:6]) if len(m) > 5 else tuple(m[:5]) + ("",) for m in msgs]))
 
     try:
         db_path = db.execute("pragma database_list").fetchone()[2]

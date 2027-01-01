@@ -20,6 +20,10 @@ from memory_hub.core import hub_errors
 from memory_hub.core.hub_core import LOCAL_TZ, fmt_ts
 from memory_hub.llm.hub_llm import call_llm, load_llm_env, run_opencode
 from memory_hub.managers.hub_state_policy import semantic_payload
+from memory_hub.core import provenance
+from memory_hub.events.event_evidence import (
+    _msg_date, conversation_text, _norm_text, _resolve_quote_evidence, _evidence_gate,
+)
 
 """Event extraction, grounding, validation and storage."""
 
@@ -38,49 +42,6 @@ EVENT_SYSTEM = (
     "必须区分：已经发生的事实/结果、只是打算的计划、已经做出的决定、尚未验证的假设、AI 的分析、用户转发的 AI 内容。"
     "优先级：用户陈述的事实、结果和状态变化（面试结果、offer、入职、辞退、仲裁、金钱、关系、决定）；AI 的分析、建议、计划每段最多保留 1 条，除非用户明确采纳为结论。"
 )
-
-def _msg_date(ts):
-    if ts is None:
-        return "?"
-    return _dt.datetime.fromtimestamp(ts, LOCAL_TZ).strftime("%Y-%m-%d")
-
-def conversation_text(db, cid, max_chars=None):
-    """Full conversation transcript for event extraction.
-
-    User messages are kept (up to 1500 chars each) across the WHOLE conversation.
-    For long conversations (>60k chars) assistant/tool messages are compacted to
-    200-char context snippets so pronoun/entity resolution still has surrounding
-    context without wasting extraction calls on agent logs. Chunks with no user
-    message are skipped by extract() because user events require a user quote.
-    """
-    try:
-        rows = db.execute(
-            "select seq, role, body, created_at, coalesce(is_noise,0) from messages where conversation_id=? order by seq",
-            (cid,),
-        ).fetchall()
-    except sqlite3.OperationalError:
-        rows = [(a, b, c, d, 0) for a, b, c, d in db.execute(
-            "select seq, role, body, created_at from messages where conversation_id=? order by seq", (cid,)).fetchall()]
-    norm = []
-    total = 0
-    for seq, role, body, created_at, noisy in rows:
-        if noisy:
-            continue  # machine wrappers/tool logs never enter event extraction prompts
-        t = re.sub(r"\s+", " ", body or "").strip()
-        if not t:
-            continue
-        norm.append((seq, role, t, created_at))
-        total += len(t)
-    long_conv = total > 60000
-    lines, used = [], 0
-    for seq, role, t, created_at in norm:
-        cap = 1500 if (role == "user" or not long_conv) else 200
-        line = f"[#{seq} {role} | {_msg_date(created_at)}] {t[:cap]}"
-        if max_chars is not None and used + len(line) > max_chars:
-            break
-        lines.append(line)
-        used += len(line) + 1
-    return "\n".join(lines)
 
 def seq_to_row(db, cid):
     return {seq: rid for rid, seq in db.execute(
@@ -173,10 +134,6 @@ def _event_source(db, ids):
         return "ai"
     return "mixed"
 
-def _norm_text(s):
-    """Whitespace/quote-insensitive form used for verbatim evidence checks."""
-    return re.sub(r"\s+", "", s or "").strip('"\'“”‘’「」『』').lower()
-
 def _normalize_kind(raw):
     k = str(raw or "").strip().lower()
     alias = {
@@ -190,31 +147,6 @@ def _normalize_kind(raw):
         "ai_analysis": "ai_analysis", "ai": "ai_analysis", "ai分析": "ai_analysis", "分析": "ai_analysis",
     }
     return alias.get(k, "fact")
-
-def _resolve_quote_evidence(db, cid, ids, quote):
-    """Return message ids whose text verbatim contains quote (prefer cited user messages).
-
-    A user-sourced event is only kept when its quote can be traced to a real user message;
-    otherwise the event would be an unverifiable attribution and is dropped.
-    """
-    qn = _norm_text(quote)
-    if len(qn) < 2:
-        return None
-    cited = []
-    if ids:
-        cited = db.execute(
-            "select id,role,body from messages where id in (%s)" % ",".join("?" * len(ids)), ids
-        ).fetchall()
-    hits = [r for r in cited if qn in _norm_text(r[2])]
-    if hits:
-        users = [r[0] for r in hits if r[1] == "user"]
-        return users or [r[0] for r in hits]
-    for only_user in (True, False):
-        q = "select id,role,body from messages where conversation_id=?" + (" and role='user'" if only_user else "")
-        for r in db.execute(q, (cid,)):
-            if qn in _norm_text(r[2]):
-                return [r[0]]
-    return None
 
 def _ground_event_time(raw_time, bodies, stated_at):
     """Verify event_time occurs in the conversation text; never trust the model blindly.
@@ -288,12 +220,20 @@ def _evidence_key(cid: str, ev: dict) -> str:
     return hashlib.sha256(body.encode("utf-8")).hexdigest()[:24]
 
 _EVENT_COLUMNS = ("conversation_id", "event_time", "event", "entities", "status", "source", "quote", "row_ids",
-                  "confidence", "model", "created_at", "kind", "stated_at", "event_ts", "event_uid", "semantic")
+                  "confidence", "model", "created_at", "kind", "stated_at", "event_ts", "event_uid", "semantic",
+                  "evidence_provenance", "review_status", "lifecycle")
 
 def _insert_event(db: sqlite3.Connection, row: dict) -> None:
     marks = ",".join("?" * len(_EVENT_COLUMNS))
-    db.execute(f"insert into event_index({','.join(_EVENT_COLUMNS)}) values({marks})",
-               tuple(row.get(c) for c in _EVENT_COLUMNS))
+    vals = []
+    for c in _EVENT_COLUMNS:
+        v = row.get(c)
+        if c == "lifecycle" and not v:
+            v = "active"
+        elif c in ("evidence_provenance", "review_status") and v is None:
+            v = ""
+        vals.append(v)
+    db.execute(f"insert into event_index({','.join(_EVENT_COLUMNS)}) values({marks})", tuple(vals))
 
 def _ensure_columns(db: sqlite3.Connection, table: str, specs: tuple) -> None:
     cols = {r[1] for r in db.execute(f"pragma table_info({table})")}
@@ -326,14 +266,14 @@ def _prepare_events(db: sqlite3.Connection, cid: str, events: list, include_ai: 
             dropped += 1
             continue
         ids = matched
-        src = _event_source(db, ids)
-        if not src:
+        decision, src, ev_prov, lifecycle, review_status = _evidence_gate(db, cid, ids, include_ai)
+        if decision == "block":
             dropped += 1
             continue
         if src != "user" and not include_ai:
             dropped += 1
             continue
-        if src == "user" and not include_ai:
+        if src == "user" and not include_ai and decision == "allow":
             # default main index is user evidence only: quote must be in a user message
             roles = {r[0] for r in db.execute(
                 "select distinct role from messages where id in (%s)" % ",".join("?" * len(ids)), ids)}
@@ -355,6 +295,7 @@ def _prepare_events(db: sqlite3.Connection, cid: str, events: list, include_ai: 
             "status": str(ev.get("status") or "")[:80], "source": src, "quote": quote,
             "row_ids": json.dumps(ids), "confidence": confidence, "kind": _normalize_kind(ev.get("kind")),
             "stated_at": stated_at, "event_ts": event_ts, "model": "", "created_at": None, "semantic": semantic_payload(ev),
+            "evidence_provenance": ev_prov, "review_status": review_status, "lifecycle": lifecycle,
         })
     return out, dropped
 
@@ -448,6 +389,7 @@ def ensure_event_schema(db):
         ("kind", "TEXT DEFAULT ''"), ("stated_at", "REAL"), ("event_ts", "REAL"),
         ("event_uid", "TEXT NOT NULL DEFAULT ''"), ("lifecycle", "TEXT NOT NULL DEFAULT 'active'"),
         ("superseded_by", "TEXT NOT NULL DEFAULT ''"), ("superseded_at", "REAL"), ("semantic", "TEXT NOT NULL DEFAULT ''"),
+        ("evidence_provenance", "TEXT NOT NULL DEFAULT ''"), ("review_status", "TEXT NOT NULL DEFAULT ''"),
     ))
     ensure_attempts(db)
     _ensure_columns(db, "event_conv_state", (("version_id", "INTEGER NOT NULL DEFAULT 0"),))
@@ -461,7 +403,8 @@ def ensure_event_schema(db):
         hub_errors.warn("event.schema.index", exc)
 
 _EVENT_SELECT = ("select id,conversation_id,event_time,event,entities,status,source,quote,row_ids,confidence,model,"
-                 "created_at,kind,stated_at,event_ts,event_uid,lifecycle,semantic from event_index")
+                 "created_at,kind,stated_at,event_ts,event_uid,lifecycle,semantic,evidence_provenance,review_status "
+                 "from event_index")
 
 def _existing_uid(cid: str, row) -> str:
     if row["event_uid"]:
@@ -484,7 +427,8 @@ def _publish(db: sqlite3.Connection, cid: str, events: list, model: str, include
         conv_row = db.execute("select content_hash from conversations where id=?", (cid,)).fetchone()
         content_hash = (conv_row[0] or "") if conv_row is not None else ""
         prev_state = db.execute("select content_hash,version_id from event_conv_state where cid=?", (cid,)).fetchone()
-        existing = db.execute(_EVENT_SELECT + " where conversation_id=? and coalesce(lifecycle,'active')='active' order by id",
+        existing = db.execute(_EVENT_SELECT + " where conversation_id=? and "
+                              "(coalesce(lifecycle,'active')='active' or lifecycle='pending_review') order by id",
                               (cid,)).fetchall()
         existing_by_uid = {}
         old_meta = {}
@@ -498,7 +442,16 @@ def _publish(db: sqlite3.Connection, cid: str, events: list, model: str, include
         for r in rows:
             olds = existing_by_uid.get(r["event_uid"])
             if olds:
-                matched.add(olds[0]["id"])
+                old = olds[0]
+                matched.add(old["id"])
+                # A re-extraction may confirm a previously pending/uncertain
+                # event, or downgrade an active one.  Keep id/quote/text and
+                # only update provenance/review/lifecycle labels.
+                if (old["lifecycle"] != r["lifecycle"]
+                        or (old["review_status"] or "") != (r["review_status"] or "")
+                        or (old["evidence_provenance"] or "") != (r["evidence_provenance"] or "")):
+                    db.execute("update event_index set lifecycle=?,review_status=?,evidence_provenance=? where id=?",
+                               (r["lifecycle"], r["review_status"], r["evidence_provenance"], old["id"]))
             else:
                 to_insert.append(r)
         new_by_ev = {}

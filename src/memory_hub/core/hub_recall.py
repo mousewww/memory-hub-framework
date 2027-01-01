@@ -191,9 +191,11 @@ def user_words(db: sqlite3.Connection, args: dict) -> dict:
             params.append(v.timestamp() + extra)
     if len(cond) == 1:
         raise ValueError("supply a query or filter")
+    mcols = {rw[1] for rw in db.execute("pragma table_info(messages)")}
+    prov_sel = ",coalesce(m.provenance,'') provenance" if "provenance" in mcols else ",'' provenance"
     pool = db.execute(
-        "select m.id,m.conversation_id,m.seq,m.created_at,m.body,c.source,c.title "
-        "from messages m join conversations c on c.id=m.conversation_id where "
+        "select m.id,m.conversation_id,m.seq,m.created_at,m.body,c.source,c.title" + prov_sel +
+        " from messages m join conversations c on c.id=m.conversation_id where "
         + " and ".join(cond) + " order by m.created_at desc limit ?",
         (*params, limit * 40),
     ).fetchall()
@@ -201,9 +203,11 @@ def user_words(db: sqlite3.Connection, args: dict) -> dict:
     for r in pool:
         if not _is_user_text(r["body"]):
             continue
+        if r["source"] == "claude-code" and (r["provenance"] or "unknown") != "human_explicit":
+            continue  # agent instructions / system notices / unverified provenance are not "my words"
         body = r["body"].lower()
         score = sum(1 for t in terms if t in body)
-        scored.append((score, r["created_at"], r))
+        scored.append((score, r["created_at"] if r["created_at"] is not None else float("-inf"), r))
     scored.sort(key=lambda x: (-x[0], -x[1]))
     hits, used = [], 0
     for score, _, r in scored[:limit]:
@@ -215,6 +219,7 @@ def user_words(db: sqlite3.Connection, args: dict) -> dict:
             "title": r["title"],
             "date": fmt_ts(r["created_at"]),
             "my_words": (r["body"] or "").strip()[:2000],
+            "provenance": (r["provenance"] or "human_explicit") if r["source"] == "claude-code" else "",
             "context": [],
         }
         if r["seq"] is not None and window:
@@ -537,12 +542,17 @@ def recall_memory(
                                and fb["good_convs"].get(r["conversation_id"], 0.0) <= 0)]
         if l2_rows:
             lines = ["[L2 会话摘要（历史证据，按日期；不代表当前立场）]"]
+            from memory_hub.core import provenance as _prov
             for r in l2_rows:
                 dec = f" | 决策: {r['decisions']}" if r["decisions"] else ""
                 stale = "；摘要旧于原会话，待重新提炼" if r["stale"] else ""
+                pnote = ""
+                if r["source"] == "claude-code":
+                    pnote = _prov.label_suffix(db, r["conversation_id"], "claude-code")
                 lines.append(
-                    f"- [{r['source']} | {fmt_ts(r['updated_at'])}] {r['title']} (id={r['conversation_id']}){stale}\n"
-                    f"  {r['summary']}{dec}"
+                    f"- [{r['source']} | {fmt_ts(r['updated_at'])}] {r['title']} (id={r['conversation_id']}){stale}"
+                    + (f" {pnote}" if pnote else "") +
+                    f"\n  {r['summary']}{dec}"
                 )
             if not append_block("\n".join(lines)):
                 return "\n\n".join(out)

@@ -67,7 +67,7 @@ class RustCliParityTest(unittest.TestCase):
             expected = secret_scan.scan(db_path)
             proc = subprocess.run(
                 [str(_rust_bin()), "secret-scan", "--db", str(db_path)],
-                capture_output=True, text=True, timeout=60,
+                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60,
             )
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertEqual(json.loads(proc.stdout), expected)
@@ -94,7 +94,10 @@ class RustCliParityTest(unittest.TestCase):
             "import sys; sys.path.insert(0, r'%s'); "
             "from memory_hub.pipeline import health_check; sys.exit(health_check.main())"
         ) % str(BASE / "src")
-        return subprocess.run([sys.executable, "-I", "-c", code], env=env, capture_output=True, text=True, timeout=60)
+        return subprocess.run(
+            [sys.executable, "-I", "-X", "utf8", "-c", code], env=env,
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60,
+        )
 
     def test_health_ok_and_failure_match_python(self):
         server = HTTPServer(("127.0.0.1", 0), _HealthHandler)
@@ -110,7 +113,10 @@ class RustCliParityTest(unittest.TestCase):
                 env = self._health_env(root, port)
 
                 py_ok = self._run_python_health(env)
-                rs_ok = subprocess.run([str(_rust_bin()), "health"], env=env, capture_output=True, text=True, timeout=60)
+                rs_ok = subprocess.run(
+                    [str(_rust_bin()), "health"], env=env,
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60,
+                )
                 self.assertEqual(py_ok.returncode, 0, py_ok.stderr)
                 self.assertEqual(rs_ok.returncode, 0, rs_ok.stderr)
                 self.assertTrue(json.loads(py_ok.stdout)["ok"])
@@ -121,7 +127,10 @@ class RustCliParityTest(unittest.TestCase):
                 env_fail = dict(env)
                 env_fail["MEMORY_HUB_BACKUPS"] = str(empty)
                 py_fail = self._run_python_health(env_fail)
-                rs_fail = subprocess.run([str(_rust_bin()), "health"], env=env_fail, capture_output=True, text=True, timeout=60)
+                rs_fail = subprocess.run(
+                    [str(_rust_bin()), "health"], env=env_fail,
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60,
+                )
                 self.assertEqual(py_fail.returncode, 1)
                 self.assertEqual(rs_fail.returncode, 1)
                 self.assertEqual(json.loads(rs_fail.stdout), json.loads(py_fail.stdout))

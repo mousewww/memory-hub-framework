@@ -140,16 +140,31 @@ def classify_domain(title, summary, tags=(), entities=()):
     return best, best_score
 
 
-def extractive_summary(msgs, max_chars=700):
-    users = [m for m in msgs if m["role"] == "user" and m["body"].strip()]
+def _is_nonhuman(m, cc=True):
+    if not cc:
+        return False
+    try:
+        p = m["provenance"]
+    except (KeyError, IndexError, TypeError):
+        p = ""
+    return bool(p) and p != "human_explicit"
+
+
+def extractive_summary(msgs, max_chars=700, source=""):
+    cc = source == "claude-code"
+    users = [m for m in msgs if m["role"] == "user" and m["body"].strip() and not _is_nonhuman(m, cc)]
+    tasks = [m for m in msgs if m["role"] == "user" and m["body"].strip() and _is_nonhuman(m, cc)]
     assistants = [m for m in msgs if m["role"] == "assistant" and m["body"].strip()]
     parts = []
+    if tasks:
+        kinds = sorted({(m["provenance"] if m["provenance"] else "unknown") for m in tasks})
+        parts.append("程序任务/非本人来源(" + ",".join(kinds) + ")：" + clip_tail(tasks[0]["body"], 180))
     if users:
         parts.append("问：" + clip_tail(users[0]["body"], 220))
     if len(users) > 1:
         parts.append("后问：" + clip(users[-1]["body"], 180))
     if assistants:
-        parts.append("答：" + clip_tail(assistants[-1]["body"], 250))
+        parts.append("答(AI)：" + clip_tail(assistants[-1]["body"], 250))
     if not parts:
         parts.append(clip_tail(msgs[0]["body"], 300))
         if len(msgs) > 1:
@@ -320,12 +335,18 @@ def build(db=None, db_path=DB, now=None):
                                     (c["tags"] if l2 else "") or "", (c["entities"] if l2 else "") or "")
         month = month_of(c["updated_at"] or c["created_at"])
         sig = _conversation_signature(c, l2, domain, month)
+        mcols = {r[1] for r in db.execute("pragma table_info(messages)")}
+        prov_col = "coalesce(provenance,'') provenance" if "provenance" in mcols else "'' provenance"
         msgs = db.execute(
-            "SELECT id, seq, role, body, created_at FROM messages WHERE conversation_id=? ORDER BY seq, id",
+            "SELECT id, seq, role, body, created_at, " + prov_col + " FROM messages WHERE conversation_id=? ORDER BY seq, id",
             (cid,),
         ).fetchall()
         if not msgs:
             continue
+        if c["source"] == "claude-code":
+            # Force only CC leaves to refresh when verified authorship changes.
+            prov_sig = json.dumps([[m["id"], m["provenance"]] for m in msgs], separators=(",", ":"))
+            sig = hashlib.sha256((sig + "|cc-provenance-v1|" + prov_sig).encode()).hexdigest()
         existing = db.execute(
             "SELECT id, source_hash FROM memory_nodes WHERE kind='leaf' AND source_conv_id=?", (cid,)
         ).fetchall()
@@ -367,10 +388,16 @@ def build(db=None, db_path=DB, now=None):
                     summary_mode = "chunk_llm"
                     facts = (llm_row["key_facts"] or "").strip()[:800] or default_facts
                 else:
-                    summary = extractive_summary(chunk)
+                    summary = extractive_summary(chunk, source=c["source"])
                     summary_mode = "chunk_extractive" if n_chunks > 1 else mode
                     facts = default_facts
                 title = clip(c["title"] or "会话", 72) + (f" · 片段{idx}/{n_chunks}" if n_chunks > 1 else "")
+            if c["source"] == "claude-code":
+                from memory_hub.core import provenance as _prov
+                note = _prov.label_suffix(db, cid, "claude-code")
+                if note and note not in summary:
+                    summary = (note + " " + summary)[:1900]
+                    facts = ("历史任务/摘要，不能作为本人事实；" + facts)[:800]
             t_start = min((m["created_at"] for m in chunk if m["created_at"]), default=None)
             t_end = max((m["created_at"] for m in chunk if m["created_at"]), default=None)
             db.execute(

@@ -28,10 +28,12 @@ from memory_hub.core.hub_ingest import connect
 from memory_hub.core.hub_recall import user_words
 from memory_hub.events.event_build import search_events
 from memory_hub.core import hub_read_policy
-from memory_hub.server.tools_catalog import TOOLS, available_tools
+from memory_hub.server.tools_catalog import TOOLS, available_tools, call_plugin_tool, has_plugin_tool
 
 
 def _handle_tool_impl(db_path: Path, name: str, args: dict) -> dict:
+    if has_plugin_tool(name):
+        return call_plugin_tool(name, db_path, args)
     with closing(connect(db_path) if name in ("memory_save", "memory_state_set", "memory_feedback", "memory_review") else reader(db_path)) as db:
         if name in ('memory_read_original','memory_sync_status'):
             payload=status(db) if name=='memory_sync_status' else read_original(db,args)
@@ -316,11 +318,15 @@ def _handle_tool_impl(db_path: Path, name: str, args: dict) -> dict:
                 f"FROM l2_digests d {where} ORDER BY updated_at DESC LIMIT ?",
                 [*params, limit],
             ).fetchall()
-            lines = [
-                f"- [{fmt_ts(r['updated_at'])} | {r['source']} | {'过期摘要，待重新提炼' if r['stale'] else '历史摘要'}] "
-                f"{r['title']} (id={r['conversation_id']})\n  {r['summary']}"
-                for r in rows
-            ]
+            from memory_hub.core import provenance as _prov
+            lines = []
+            for r in rows:
+                pnote = _prov.label_suffix(db, r['conversation_id'], r['source']) if r['source'] == 'claude-code' else ''
+                lines.append(
+                    f"- [{fmt_ts(r['updated_at'])} | {r['source']} | {'过期摘要，待重新提炼' if r['stale'] else '历史摘要'}] "
+                    f"{r['title']} (id={r['conversation_id']})" + (f" {pnote}" if pnote else "") +
+                    f"\n  {r['summary']}"
+                )
             return {"content": [{"type": "text", "text": "\n".join(lines) or "No matching timeline items."}]}
 
         if name == "memory_drilldown":

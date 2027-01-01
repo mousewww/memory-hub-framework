@@ -14,7 +14,7 @@ import re
 import time
 
 from memory_hub import hub_config
-from memory_hub.core import hub_errors
+from memory_hub.core import hub_errors, provenance
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS critic_runs (
@@ -213,16 +213,16 @@ def original_conversations(db, item: dict) -> list[str]:
 
 
 def _scan_user_rows(db, conversation_ids: list[str] | None, limit: int):
-    cols = "select id, conversation_id, body, created_at from messages "
+    prov = provenance.provenance_expr(db)
+    cols = ("select m.id as id, m.conversation_id as conversation_id, m.body as body, "
+            f"m.created_at as created_at, {prov} as provenance from messages m "
+            "join conversations c on c.id=m.conversation_id where m.role='user' "
+            f"and coalesce(m.is_noise,0)=0 and (c.source<>'claude-code' or {prov}='human_explicit') ")
     if conversation_ids:
         ph = ",".join("?" for _ in conversation_ids)
-        return db.execute(
-            cols + f"where role='user' and coalesce(is_noise,0)=0 and conversation_id in ({ph}) "
-            "order by id desc limit ?", (*conversation_ids, max(int(limit), 200)),
-        ).fetchall()
-    return db.execute(
-        cols + "where role='user' and coalesce(is_noise,0)=0 order by id desc limit ?", (limit,)
-    ).fetchall()
+        return db.execute(cols + f"and m.conversation_id in ({ph}) order by m.id desc limit ?",
+                          (*conversation_ids, max(int(limit), 200))).fetchall()
+    return db.execute(cols + "order by m.id desc limit ?", (limit,)).fetchall()
 
 
 def gather_evidence(db, proposition: str, limit: int = 60,
@@ -384,10 +384,16 @@ def verify_quotes(db, raw_evidence) -> list[dict]:
             rid = int(rid)
         except (TypeError, ValueError):
             continue
+        prov = provenance.provenance_expr(db)
         row = db.execute(
-            "select body, role, is_noise, conversation_id, created_at from messages where id=?", (rid,)
+            "select m.body as body, m.role as role, m.is_noise as is_noise, "
+            "m.conversation_id as conversation_id, m.created_at as created_at, "
+            f"c.source as source, {prov} as provenance from messages m "
+            "left join conversations c on c.id=m.conversation_id where m.id=?", (rid,)
         ).fetchone()
         if not row or row["role"] != "user" or row["is_noise"]:
+            continue
+        if row["source"] == "claude-code" and (row["provenance"] or "") != "human_explicit":
             continue
         if not quote or quote not in (row["body"] or ""):
             continue

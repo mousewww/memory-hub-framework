@@ -44,7 +44,7 @@ def _parse_json_output(raw: str):
                 continue
     raise ValueError("no JSON found in model output")
 
-def _msg_line(seq: int, role: str, body: str, created_at) -> str:
+def _msg_line(seq: int, role: str, body: str, created_at, provenance: str = "") -> str:
     import datetime as _dt
     date = "?"
     if created_at:
@@ -52,20 +52,29 @@ def _msg_line(seq: int, role: str, body: str, created_at) -> str:
             date = _dt.datetime.fromtimestamp(created_at, LOCAL_TZ).strftime("%Y-%m-%d")
         except Exception as e:
             hub_errors.warn("llm.msg_date", e)
-    return f"[#{seq} {role} | {date}] {(body or '').strip()}"
+    tag = ""
+    if provenance in ("programmatic", "system", "unknown"):
+        label = {"programmatic": "程序/Agent任务指令，非本人陈述",
+                 "system": "系统通知，非本人陈述",
+                 "unknown": "来源待核，不作本人定论"}[provenance]
+        tag = f" | CC:{label}"
+    return f"[#{seq} {role} | {date}{tag}] {(body or '').strip()}"
 
-def transcript_segments(msgs, limit: int = L2_SEGMENT_CHARS) -> list[str]:
+def transcript_segments(msgs, limit: int = L2_SEGMENT_CHARS, source: str = "") -> list[str]:
     """Split a full conversation into contiguous, non-overlapping transcript chunks.
 
     Every message (and every character of an oversized single message) lands in
-    exactly one segment; nothing is dropped or sampled.
+    exactly one segment; nothing is dropped or sampled. Provenance tags are
+    only applied to Claude Code sources.
     """
     segs, cur, cur_len = [], [], 0
-    for seq, role, body, created_at in msgs:
+    for m in msgs:
+        seq, role, body, created_at = m[0], m[1], m[2], m[3]
+        prov = m[4] if len(m) > 4 and source == "claude-code" else ""
         text = body or ""
         parts = [text[i:i + limit] for i in range(0, len(text), limit)] or [""]
         for part in parts:
-            line = _msg_line(seq, role, part, created_at)
+            line = _msg_line(seq, role, part, created_at, prov)
             if cur and cur_len + len(line) + 1 > limit:
                 segs.append("\n".join(cur))
                 cur, cur_len = [], 0

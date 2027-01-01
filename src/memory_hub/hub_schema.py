@@ -20,6 +20,7 @@ SCHEMA_VERSION = 2
 DECLARATIONS = [
     ("memory_hub.core.hub_core", "SCHEMA"),
     ("memory_hub.core.hub_ingest", "SCHEMA"),
+    ("memory_hub.core.provenance", "SCHEMA"),
     ("memory_hub.core.hub_feedback", "SCHEMA"),
     ("memory_hub.managers.hub_review", "SCHEMA"),
     ("memory_hub.managers.hub_profile", "SCHEMA"),
@@ -63,6 +64,7 @@ def ensure_schema(db, *, commit: bool = True) -> dict:
     for mod_name, func_name in (
         ("memory_hub.events.event_build", "ensure_event_schema"),
         ("memory_hub.core.hub_noise", "ensure_noise_columns"),
+        ("memory_hub.core.provenance", "ensure_schema"),
         ("memory_hub.core.hub_core", "ensure_l0_history"),
         ("memory_hub.managers.hub_critic", "ensure_schema"),
         ("memory_hub.core.hub_feedback", "ensure_schema"),

@@ -19,6 +19,7 @@ from memory_hub import hub_config
 from memory_hub.core import hub_errors
 from memory_hub.core.hub_core import LOCAL_TZ, fmt_ts
 from memory_hub.events.event_store import build, ensure_event_schema
+from memory_hub.core import provenance
 
 """Hybrid lexical/semantic event retrieval."""
 
@@ -99,31 +100,43 @@ def _company_state_terms(db, query):
     except Exception:
         return []
 
-_EVENT_CACHE = {"sig": None, "path": None, "rows": None}
+_EVENT_CACHE = {"sig": None, "path": None, "rows": None, "review": False}
 
-def _load_event_rows(db):
+def _load_event_rows(db, include_review=False):
     """Load event rows once and cache normalized text fields (invalidated on data change)."""
     path = ""
     try:
         ecols = {r[1] for r in db.execute("pragma table_info(event_index)")}
         has_life = "lifecycle" in ecols
+        has_prov = "evidence_provenance" in ecols
+        has_review = "review_status" in ecols
         life_sig = (", (select count(*) from event_index where coalesce(lifecycle,'active')<>'active')"
                     if has_life else "")
+        prov_sig = (", (select coalesce(sum(length(coalesce(evidence_provenance,''))"
+                    "+length(coalesce(review_status,''))),0) from event_index)" if has_prov else "")
         path = db.execute("pragma database_list").fetchone()[2] or ""
         sig = tuple(db.execute(
             "select (select count(*) from event_index), (select coalesce(max(id),0) from event_index), "
             "(select coalesce(sum(length(event)+length(coalesce(quote,''))+length(coalesce(entities,''))"
-            "+length(coalesce(status,''))),0) from event_index)" + life_sig +
+            "+length(coalesce(status,''))),0) from event_index)" + life_sig + prov_sig +
             ", (select count(*) from conversations), (select coalesce(max(updated_at),0) from conversations)"
         ).fetchone())
     except sqlite3.Error:
-        has_life, sig = False, None
-    if sig is not None and _EVENT_CACHE["sig"] == sig and _EVENT_CACHE["path"] == path and _EVENT_CACHE["rows"] is not None:
+        has_life, has_prov, has_review, sig = False, False, False, None
+    if (sig is not None and _EVENT_CACHE["sig"] == sig and _EVENT_CACHE["path"] == path
+            and _EVENT_CACHE["rows"] is not None and _EVENT_CACHE["review"] == include_review):
         return _EVENT_CACHE["rows"]
-    live = " where coalesce(e.lifecycle,'active')='active'" if has_life else ""
+    if has_life:
+        live = (" where coalesce(e.lifecycle,'active') in ('active','pending_review','quarantined')"
+                if include_review else " where coalesce(e.lifecycle,'active')='active'")
+    else:
+        live = ""
+    p_expr = "coalesce(e.evidence_provenance,'')" if has_prov else "''"
+    r_expr = "coalesce(e.review_status,'')" if has_review else "''"
     raw = db.execute(
         "select e.id,e.conversation_id,e.event_time,e.event,e.entities,e.status,e.source,e.quote,"
-        "e.row_ids,e.confidence,e.model,e.created_at,e.kind,e.stated_at,e.event_ts,c.title,c.source as platform"
+        "e.row_ids,e.confidence,e.model,e.created_at,e.kind,e.stated_at,e.event_ts,c.title,c.source as platform,"
+        + p_expr + " as evidence_provenance," + r_expr + " as review_status"
         " from event_index e join conversations c on c.id=e.conversation_id" + live
     ).fetchall()
     rows = []
@@ -146,7 +159,7 @@ def _load_event_rows(db):
                   "all_low": all_low, "all_c": all_c, "compact_all": ws.sub("", all_low)})
         rows.append(d)
     if sig is not None:
-        _EVENT_CACHE.update({"sig": sig, "path": path, "rows": rows})
+        _EVENT_CACHE.update({"sig": sig, "path": path, "rows": rows, "review": include_review})
     return rows
 
 def _lexical_probe(db, keywords, state_terms):
@@ -231,13 +244,17 @@ def search_events(db, args):
     else:
         sem_sims = {}
 
-    rows = _load_event_rows(db)
+    include_review = bool(args.get("include_review") or args.get("include_uncertain"))
+    rows = _load_event_rows(db, include_review=include_review)
 
     _GENERIC = {"用户", "自己", "时候", "什么", "怎么", "现在", "今天", "进行", "开始", "没有",
                 "一个", "这个", "那个", "我们", "他们", "可以", "需要", "是否", "关于", "问题"}
     scored = []
     unknown_excluded = 0
     for r in rows:
+        if not include_review and (str(r.get("review_status") or "") in ("pending_review", "quarantined")
+                                   or str(r.get("evidence_provenance") or "") in ("programmatic", "system", "unknown")):
+            continue
         if source and r["source"] != source:
             continue
         ev_txt = str(r["event"] or "")
@@ -390,6 +407,12 @@ def search_events(db, args):
             "confidence": r["confidence"], "title": r["title"], "platform": r["platform"],
             "kind": r["kind"] or "", "stated_at": fmt_ts(r["stated_at"]) if r["stated_at"] else None,
             "indexed_at": fmt_ts(r["created_at"]) if r["created_at"] else None,
+            "provenance": r.get("evidence_provenance") or "",
+            "review_status": r.get("review_status") or "",
+            "personal_evidence": not (r.get("review_status") in ("pending_review", "quarantined"))
+                                and (r.get("evidence_provenance") in ("", "human_explicit", "non_cc_role_user")),
+            "provenance_label": provenance.short_label(r.get("evidence_provenance") or "")
+                                if r.get("evidence_provenance") else "",
             "score": round(score, 3),
         })
     return {

@@ -16,9 +16,13 @@ sys.path.insert(0, str(ROOT / "src"))
 
 with tempfile.TemporaryDirectory() as td:
     os.environ["MEMORY_HUB_DATA"] = td
+    os.environ["MEMORY_HUB_DB"] = str(Path(td) / "demo.db")
+    os.environ["MEMORY_HUB_TOOL_PLUGINS"] = ""
+    os.environ["MEMORY_HUB_FINANCE_BRIDGE"] = "0"
+    os.environ["MEMORY_HUB_FINANCE_WRITE"] = "0"
     os.environ["MEMORY_HUB_PROFILES"] = str(Path(td) / "profiles")
 
-    from memory_hub import hub_config
+    from memory_hub import hub_config, hub_schema
     from memory_hub.core import hub_core, hub_ingest
     from memory_hub.managers import hub_profile
     from memory_hub.server import mcp_server
@@ -26,6 +30,7 @@ with tempfile.TemporaryDirectory() as td:
     hub_config.ensure_dirs()
     db_path = hub_config.DB_PATH
     with closing(hub_core.open_db(db_path)) as db:
+        hub_schema.ensure_schema(db)
         # 1. Ingest a synthetic conversation (two messages)
         stats = __import__("collections").Counter()
         hub_ingest.merge(
